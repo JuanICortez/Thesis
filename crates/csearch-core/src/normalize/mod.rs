@@ -29,6 +29,7 @@ mod desugar_compound_assign;
 mod desugar_incdec;
 mod flatten_blocks;
 mod for_to_while;
+mod hoist_declarations;
 mod split_declarations;
 
 #[cfg(test)]
@@ -45,7 +46,11 @@ pub type Pass = fn(TranslationUnit) -> TranslationUnit;
 ///
 /// Order matters: `split_declarations` runs first so later passes only ever
 /// see one declarator per statement, and `flatten_blocks` runs last so it can
-/// collapse the blocks `for_to_while` introduces.
+/// collapse the blocks `for_to_while` introduces. `hoist_declarations` sits
+/// between the two — after `for_to_while`, so a `for` initializer is already an
+/// ordinary statement by the time it is hoisted, and before `flatten_blocks`,
+/// whose shadowing guard becomes trivially satisfiable once no inner block
+/// declares anything.
 pub const PASSES: &[(&str, Pass)] = &[
     ("split_declarations", split_declarations::split_declarations),
     (
@@ -54,6 +59,7 @@ pub const PASSES: &[(&str, Pass)] = &[
     ),
     ("desugar_incdec", desugar_incdec::desugar_incdec),
     ("for_to_while", for_to_while::for_to_while),
+    ("hoist_declarations", hoist_declarations::hoist_declarations),
     ("flatten_blocks", flatten_blocks::flatten_blocks),
 ];
 

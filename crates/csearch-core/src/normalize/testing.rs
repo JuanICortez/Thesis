@@ -36,6 +36,21 @@ pub const CORPUS: &[&str] = &[
     // for_to_while — the second case is the `continue` trap
     "int f(void) { for (int i = 0; i < 10; i++) { g(i); } return 0; }",
     "int f(void) { for (int i = 0; i < 10; i++) { if (i) continue; g(i); } return 0; }",
+    // hoist_declarations — a declaration to lift past a statement, the
+    // sibling-collision case, and the uninitialized-inside-a-loop trap
+    "int f(void) { g(); int a = h(); return a; }",
+    "int f(void) { { int a = 1; g(a); } { int a = 2; g(a); } return 0; }",
+    "int f(int n) { while (n) { int a; a = g(n); n = n - a; } return n; }",
+    // `if` and `while`, now that stage 1 models both. A declaration inside a
+    // branch or a loop body is what hoist_declarations has to lift out and
+    // flatten_blocks has to leave alone. The `for` entries above do not cover
+    // this: a `for` is still `Unsupported`, so everything inside one — the `if`
+    // included — is invisible to a pass.
+    "int f(int n) { if (n) { int a = g(n); return a; } else { return 0; } }",
+    "int f(int n) { while (n) { if (n < 2) { break; } n = n - 1; } return n; }",
+    // `for_to_while`'s output shape, written by hand: the pass has a target
+    // node now, but its input is still `Unsupported`, so nothing produces this.
+    "int f(void) { int i = 0; while (i < 10) { g(i); i = i + 1; } return 0; }",
     // flatten_blocks — the second case is the shadowing trap
     "int f(void) { { int a = 1; { return a; } } }",
     "int f(void) { { int a = 1; g(a); } { int a = 2; g(a); } return 0; }",
