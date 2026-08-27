@@ -88,6 +88,22 @@ fn every_modelled_construct_round_trips() {
         "int f(int a, int b) { return a - b; }",
         "int f(int a, int b) { return a * b; }",
         "int f(int a, int b) { return a / b; }",
+        "int f(int a, int b) { return a < b; }",
+        "int f(int a, int b) { return a > b; }",
+        "int f(int a, int b) { return a <= b; }",
+        "int f(int a, int b) { return a >= b; }",
+        "int f(int a, int b) { return a == b; }",
+        "int f(int a, int b) { return a != b; }",
+        // Comparisons against arithmetic and against each other, since they
+        // sit at two precedence levels of their own below `+`.
+        "int f(int a, int b, int c) { return a + b < c; }",
+        "int f(int a, int b, int c) { return (a < b) + c; }",
+        "int f(int a, int b, int c) { return a == b < c; }",
+        "int f(int a, int b, int c) { return (a == b) < c; }",
+        "int f(int a, int b, int c) { return a < (b == c); }",
+        "int f(int a, int b, int c) { return a != b != c; }",
+        "int f(int a, int b, int c) { return a != (b != c); }",
+        "int f(int a, int b) { return a * 2 <= b / 3; }",
         // Precedence and associativity — the cases where a printer that
         // parenthesised too little or too much would change the tree.
         "int f(void) { return 1 + 2 * 3; }",
@@ -101,6 +117,43 @@ fn every_modelled_construct_round_trips() {
         // Integer literals normalise to decimal on the way out, so the second
         // pass parses different text than the first and must still agree.
         "int f(void) { return 0x1f + 010 + 42; }",
+        // `if`. The printer always emits braces, so the braceless and
+        // `else if` forms parse back from *different* text than they were
+        // written as — which is exactly the case worth pinning.
+        "int f(int a) { if (a) { return 1; } return 0; }",
+        "int f(int a) { if (a) { return 1; } else { return 2; } }",
+        "int f(int a) { if (a) return 1; return 0; }",
+        "int f(int a) { if (a) return 1; else return 2; }",
+        "int f(int a, int b) { if (a) { g(1); } else if (b) { g(2); } else { g(3); } return 0; }",
+        "int f(int a, int b) { if (a) { if (b) { g(1); } else { g(2); } } return 0; }",
+        // An empty branch has to keep its braces: `if (a);` is a different
+        // statement, and `if (a)` alone does not parse.
+        "int f(int a) { if (a) { } return 0; }",
+        "int f(int a) { if (a) { } else { } return 0; }",
+        // A condition is an ordinary expression, parentheses and all — and now
+        // that comparisons lower, the shape almost every real `if` has.
+        "int f(int a) { if (a < 10) { return 1; } return 0; }",
+        "int f(int a, int b) { if (a == b) { return 1; } else { return 2; } }",
+        "int f(int a, int b) { if (a + b) { return 1; } return 0; }",
+        "int f(int a) { if (g(a)) { return 1; } return 0; }",
+        "int f(int a, int b) { if ((a + b) * a) { return 1; } return 0; }",
+        // Declarations and assignments inside a branch, since a branch is a
+        // statement list like any other.
+        "int f(int a) { if (a) { int b = a; b = b + 1; return b; } return 0; }",
+        // `while`. Same braces-always printing as `if`, so the braceless form
+        // again re-parses from different text than it was written as.
+        "int f(int n) { while (n) { n = n - 1; } return n; }",
+        "int f(int n) { while (n) n = n - 1; return n; }",
+        "int f(int n) { while (n < 10) { n = n + 1; } return n; }",
+        "int f(int n) { while (n) { } return n; }",
+        // Loops and branches nested in each other, in both orders — the shape
+        // stage 3's write-set walk recurses through.
+        "int f(int n) { while (n) { if (n) { n = n - 1; } else { n = 0; } } return n; }",
+        "int f(int n) { if (n) { while (n) { n = n - 1; } } return n; }",
+        "int f(int n) { while (n) { while (n) { n = n - 1; } } return n; }",
+        // A declaration inside a loop body, which is what `hoist_declarations`
+        // has to lift out without hoisting the initializer with it.
+        "int f(int n) { while (n) { int a = g(n); n = n - a; } return n; }",
     ];
 
     for src in corpus {
