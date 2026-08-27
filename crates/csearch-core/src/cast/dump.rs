@@ -127,12 +127,19 @@ fn function_node(function: &Function, spans: Spans) -> Node {
 }
 
 fn compound_node(compound: &Compound, spans: Spans) -> Node {
+    labelled_compound_node(compound, "Compound", spans)
+}
+
+/// An `if` branch and a loop body are `Compound`s too, but labelling both `if`
+/// branches `Compound` would leave a reader counting children to tell them
+/// apart — and a missing `else` invisible.
+fn labelled_compound_node(compound: &Compound, label: &str, spans: Spans) -> Node {
     let statements = compound
         .statements
         .iter()
         .map(|statement| statement_node(statement, spans))
         .collect();
-    Node::new("Compound", compound.span, spans, statements)
+    Node::new(label, compound.span, spans, statements)
 }
 
 fn statement_node(statement: &Statement, spans: Spans) -> Node {
@@ -155,6 +162,29 @@ fn statement_node(statement: &Statement, spans: Spans) -> Node {
                 .iter()
                 .map(|value| expression_node(value, spans))
                 .collect(),
+        ),
+        StmtKind::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
+            let mut children = vec![
+                expression_node(condition, spans),
+                labelled_compound_node(then_branch, "Then", spans),
+            ];
+            children.extend(
+                else_branch
+                    .iter()
+                    .map(|branch| labelled_compound_node(branch, "Else", spans)),
+            );
+            ("If".to_string(), children)
+        }
+        StmtKind::While { condition, body } => (
+            "While".to_string(),
+            vec![
+                expression_node(condition, spans),
+                labelled_compound_node(body, "Body", spans),
+            ],
         ),
         StmtKind::Unsupported { kind } => (format!("Unsupported statement {kind}"), Vec::new()),
     };
@@ -192,6 +222,12 @@ fn op_name(op: &BinOp) -> &'static str {
         BinOp::Sub => "Sub",
         BinOp::Mul => "Mul",
         BinOp::Div => "Div",
+        BinOp::Lt => "Lt",
+        BinOp::Gt => "Gt",
+        BinOp::Le => "Le",
+        BinOp::Ge => "Ge",
+        BinOp::Eq => "Eq",
+        BinOp::Ne => "Ne",
     }
 }
 
@@ -286,14 +322,109 @@ TranslationUnit
     #[test]
     fn unsupported_nodes_are_shown_not_an_error() {
         assert_eq!(
-            dumped("int f(void) { while (1) { } return 1; }"),
+            dumped("int f(void) { goto end; return 1; }"),
             "\
 TranslationUnit
 └─ Function f params: []
    └─ Compound
-      ├─ Unsupported statement while_statement
+      ├─ Unsupported statement goto_statement
       └─ Return
          └─ Int 1
+",
+        );
+    }
+
+    /// Every operator gets a distinct label — two operators sharing one would
+    /// make `dump` equality blind to the difference between them, and `dump`
+    /// equality is what the round-trip property is checked with.
+    #[test]
+    fn every_operator_has_its_own_label() {
+        let cases = [
+            ("a + b", "Add"),
+            ("a - b", "Sub"),
+            ("a * b", "Mul"),
+            ("a / b", "Div"),
+            ("a < b", "Lt"),
+            ("a > b", "Gt"),
+            ("a <= b", "Le"),
+            ("a >= b", "Ge"),
+            ("a == b", "Eq"),
+            ("a != b", "Ne"),
+        ];
+
+        let mut labels = std::collections::HashSet::new();
+        for (src, expected) in cases {
+            let dumped = dumped(&format!("int f(int a, int b) {{ return {src}; }}"));
+            assert!(
+                dumped.contains(&format!("BinaryOp {expected}")),
+                "`{src}` did not dump as `BinaryOp {expected}`:\n{dumped}"
+            );
+            assert!(labels.insert(expected), "`{expected}` is used twice");
+        }
+    }
+
+    /// Branches are labelled rather than left as two `Compound`s, so which is
+    /// which reads off the tree instead of off the child count.
+    #[test]
+    fn if_branches_are_labelled() {
+        assert_eq!(
+            dumped("int f(int a) { if (a) { g(1); } else { g(2); } }"),
+            "\
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      └─ If
+         ├─ Variable a
+         ├─ Then
+         │  └─ ExprStmt
+         │     └─ Call g
+         │        └─ Int 1
+         └─ Else
+            └─ ExprStmt
+               └─ Call g
+                  └─ Int 2
+",
+        );
+    }
+
+    /// A loop body is labelled `Body`, so a `While` reads the same way an `If`
+    /// does: the condition first, then the named block.
+    #[test]
+    fn a_loop_body_is_labelled() {
+        assert_eq!(
+            dumped("int f(int n) { while (n < 2) { g(n); } }"),
+            "\
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      └─ While
+         ├─ BinaryOp Lt
+         │  ├─ Variable n
+         │  └─ Int 2
+         └─ Body
+            └─ ExprStmt
+               └─ Call g
+                  └─ Variable n
+",
+        );
+    }
+
+    /// An `if` with no `else` has two children, not three — the absent branch
+    /// leaves no empty `Else` node behind.
+    #[test]
+    fn an_absent_else_leaves_no_branch() {
+        assert_eq!(
+            dumped("int f(int a) { if (a) { g(1); } }"),
+            "\
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      └─ If
+         ├─ Variable a
+         └─ Then
+            └─ ExprStmt
+               └─ Call g
+                  └─ Int 1
 ",
         );
     }

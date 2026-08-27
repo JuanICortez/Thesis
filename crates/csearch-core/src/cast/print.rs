@@ -19,10 +19,17 @@ const INDENT: &str = "    ";
 
 /// Precedence of a printed expression, used to decide where parentheses are
 /// needed. Higher binds tighter; `PRIMARY` never needs them.
-const PREC_ADDITIVE: u8 = 1;
-const PREC_MULTIPLICATIVE: u8 = 2;
-const PRIMARY: u8 = 3;
+///
+/// Only the relative order matters — these are compared against each other and
+/// never against a fixed number — but the order has to mirror C's, or the
+/// printer emits text that re-parses into a different tree. Comparisons bind
+/// looser than arithmetic, which is why adding them renumbered the rest.
 const PREC_NEGATIVE_LITERAL: u8 = 0;
+const PREC_EQUALITY: u8 = 1;
+const PREC_RELATIONAL: u8 = 2;
+const PREC_ADDITIVE: u8 = 3;
+const PREC_MULTIPLICATIVE: u8 = 4;
+const PRIMARY: u8 = 5;
 
 /// Prints `unit` as compilable C.
 ///
@@ -72,28 +79,84 @@ fn write_compound(out: &mut String, compound: &Compound, depth: usize) {
 }
 
 fn write_statement(out: &mut String, statement: &Statement, depth: usize) {
-    for _ in 0..depth {
-        out.push_str(INDENT);
-    }
+    indent(out, depth);
 
-    let _ = match &statement.kind {
-        StmtKind::Declaration { name, value } => match value {
-            Some(value) => writeln!(out, "int {} = {};", name.0, print_expression(value)),
-            None => writeln!(out, "int {};", name.0),
-        },
+    match &statement.kind {
+        StmtKind::Declaration { name, value } => {
+            let _ = match value {
+                Some(value) => writeln!(out, "int {} = {};", name.0, print_expression(value)),
+                None => writeln!(out, "int {};", name.0),
+            };
+        }
         StmtKind::Assign { lhs, rhs } => {
-            writeln!(
+            let _ = writeln!(
                 out,
                 "{} = {};",
                 print_expression(lhs),
                 print_expression(rhs)
-            )
+            );
         }
-        StmtKind::ExprStmt(value) => writeln!(out, "{};", print_expression(value)),
-        StmtKind::Return(Some(value)) => writeln!(out, "return {};", print_expression(value)),
-        StmtKind::Return(None) => writeln!(out, "return;"),
-        StmtKind::Unsupported { kind } => writeln!(out, "/* unsupported: {kind} */"),
-    };
+        StmtKind::ExprStmt(value) => {
+            let _ = writeln!(out, "{};", print_expression(value));
+        }
+        StmtKind::Return(Some(value)) => {
+            let _ = writeln!(out, "return {};", print_expression(value));
+        }
+        StmtKind::Return(None) => {
+            let _ = writeln!(out, "return;");
+        }
+        StmtKind::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => write_if(out, condition, then_branch, else_branch.as_ref(), depth),
+        StmtKind::While { condition, body } => {
+            let _ = writeln!(out, "while ({}) {{", print_expression(condition));
+            write_compound(out, body, depth + 1);
+            indent(out, depth);
+            out.push_str("}\n");
+        }
+        StmtKind::Unsupported { kind } => {
+            let _ = writeln!(out, "/* unsupported: {kind} */");
+        }
+    }
+}
+
+/// Braces go on every branch, even one the source wrote without them — the CAst
+/// does not record which form was written, and braces are the form that is
+/// always correct.
+///
+/// An `else if` therefore prints as `} else {` with a nested `if` indented
+/// inside it, rather than on one line. That is uglier than the source but it
+/// re-parses to the same tree, so the round-trip property holds; the CAst has
+/// no `else if` to distinguish it from a genuine nested block anyway. Assumes
+/// the caller has already written this statement's indent.
+fn write_if(
+    out: &mut String,
+    condition: &Expression,
+    then_branch: &Compound,
+    else_branch: Option<&Compound>,
+    depth: usize,
+) {
+    let _ = writeln!(out, "if ({}) {{", print_expression(condition));
+    write_compound(out, then_branch, depth + 1);
+    indent(out, depth);
+
+    match else_branch {
+        Some(else_branch) => {
+            out.push_str("} else {\n");
+            write_compound(out, else_branch, depth + 1);
+            indent(out, depth);
+            out.push_str("}\n");
+        }
+        None => out.push_str("}\n"),
+    }
+}
+
+fn indent(out: &mut String, depth: usize) {
+    for _ in 0..depth {
+        out.push_str(INDENT);
+    }
 }
 
 fn print_expression(expression: &Expression) -> String {
@@ -151,6 +214,8 @@ fn op_precedence(op: &BinOp) -> u8 {
     match op {
         BinOp::Add | BinOp::Sub => PREC_ADDITIVE,
         BinOp::Mul | BinOp::Div => PREC_MULTIPLICATIVE,
+        BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => PREC_RELATIONAL,
+        BinOp::Eq | BinOp::Ne => PREC_EQUALITY,
     }
 }
 
@@ -160,6 +225,12 @@ fn op_symbol(op: &BinOp) -> &'static str {
         BinOp::Sub => "-",
         BinOp::Mul => "*",
         BinOp::Div => "/",
+        BinOp::Lt => "<",
+        BinOp::Gt => ">",
+        BinOp::Le => "<=",
+        BinOp::Ge => ">=",
+        BinOp::Eq => "==",
+        BinOp::Ne => "!=",
     }
 }
 
@@ -249,11 +320,119 @@ mod tests {
         }
     }
 
+    /// Comparisons bind looser than arithmetic and equality looser than
+    /// relational, so adding them renumbered the precedence table. These are
+    /// the cases where getting that order wrong would emit text that re-parses
+    /// into a different tree.
+    #[test]
+    fn comparison_precedence_matches_c() {
+        let cases = [
+            // Relational is looser than additive, so the arithmetic needs no
+            // parentheses — but a comparison used *as* an operand does.
+            ("a + b < c", "a + b < c"),
+            ("a < b + c", "a < b + c"),
+            ("(a < b) + c", "(a < b) + c"),
+            // Equality is looser than relational.
+            ("a == b < c", "a == b < c"),
+            ("a < b == c", "a < b == c"),
+            ("(a == b) < c", "(a == b) < c"),
+            ("a < (b == c)", "a < (b == c)"),
+            // Same precedence: left-associative, so only a right operand of
+            // equal precedence needs grouping.
+            ("a != b != c", "a != b != c"),
+            ("a != (b != c)", "a != (b != c)"),
+            ("a <= b >= c", "a <= b >= c"),
+        ];
+
+        for (src, expected) in cases {
+            let printed = printed(&format!("int f(int a, int b, int c) {{ return {src}; }}"));
+            assert_eq!(
+                printed,
+                format!("int f(int a, int b, int c) {{\n    return {expected};\n}}\n"),
+                "for `{src}`",
+            );
+        }
+    }
+
     #[test]
     fn uninitialised_declaration_and_bare_return() {
         assert_eq!(
             printed("int f(void) { int a; return; }"),
             "int f(void) {\n    int a;\n    return;\n}\n",
+        );
+    }
+
+    #[test]
+    fn prints_an_if_with_both_branches() {
+        assert_eq!(
+            printed("int f(int a) { if (a) { g(1); } else { g(2); } return 0; }"),
+            "int f(int a) {\n    \
+                 if (a) {\n        \
+                     g(1);\n    \
+                 } else {\n        \
+                     g(2);\n    \
+                 }\n    \
+                 return 0;\n\
+             }\n",
+        );
+    }
+
+    /// Braces appear on a branch the source wrote without them, and an empty
+    /// branch still gets its pair — `if (a);` would be a different statement.
+    #[test]
+    fn braceless_and_empty_branches_still_print_braces() {
+        assert_eq!(
+            printed("int f(int a) { if (a) return 1; return 0; }"),
+            "int f(int a) {\n    if (a) {\n        return 1;\n    }\n    return 0;\n}\n",
+        );
+        assert_eq!(
+            printed("int f(int a) { if (a) { } return 0; }"),
+            "int f(int a) {\n    if (a) {\n    }\n    return 0;\n}\n",
+        );
+    }
+
+    /// `else if` prints as a nested `if` inside the `else` block. Uglier than
+    /// the source, but the CAst has nothing distinguishing the two, and it
+    /// re-parses to the same tree.
+    #[test]
+    fn else_if_prints_as_a_nested_if() {
+        assert_eq!(
+            printed("int f(int a, int b) { if (a) { g(1); } else if (b) { g(2); } }"),
+            "int f(int a, int b) {\n    \
+                 if (a) {\n        \
+                     g(1);\n    \
+                 } else {\n        \
+                     if (b) {\n            \
+                         g(2);\n        \
+                     }\n    \
+                 }\n\
+             }\n",
+        );
+    }
+
+    /// A loop prints like a branch, braces and all, and nests to the same
+    /// indent. `while (n);` is a different statement, so an empty body keeps
+    /// its pair for the same reason an empty branch does.
+    #[test]
+    fn prints_a_while_with_a_nested_body() {
+        assert_eq!(
+            printed("int f(int n) { while (n) { if (n) { n = n - 1; } } return n; }"),
+            "int f(int n) {\n    \
+                 while (n) {\n        \
+                     if (n) {\n            \
+                         n = n - 1;\n        \
+                         }\n    \
+                 }\n    \
+                 return n;\n\
+             }\n",
+        );
+        assert_eq!(
+            printed("int f(int n) { while (n) n = n - 1; return n; }"),
+            "int f(int n) {\n    while (n) {\n        n = n - 1;\n    }\n    return n;\n}\n",
+        );
+        assert_eq!(
+            printed("int f(int n) { while (n) { } return n; }"),
+            "int f(int n) {\n    while (n) {\n    }\n    return n;\n}\n",
         );
     }
 
@@ -273,9 +452,9 @@ mod tests {
     /// unmodelled construct is an error rather than a plausible-looking lie.
     #[test]
     fn unsupported_nodes_are_an_error_not_a_guess() {
-        let unit = lower("int f(void) { while (1) { } return 1; }");
-        let error = print(&unit).expect_err("while is not modelled yet");
+        let unit = lower("int f(void) { goto end; return 1; }");
+        let error = print(&unit).expect_err("goto is not modelled");
         assert_eq!(error.len(), 1);
-        assert_eq!(error[0].kind, "while_statement");
+        assert_eq!(error[0].kind, "goto_statement");
     }
 }

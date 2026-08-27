@@ -105,6 +105,14 @@ impl<'a> ASTBuilder<'a> {
             "-" => Some(BinOp::Sub),
             "*" => Some(BinOp::Mul),
             "/" => Some(BinOp::Div),
+            "<" => Some(BinOp::Lt),
+            ">" => Some(BinOp::Gt),
+            "<=" => Some(BinOp::Le),
+            ">=" => Some(BinOp::Ge),
+            "==" => Some(BinOp::Eq),
+            "!=" => Some(BinOp::Ne),
+            // `%`, the bitwise operators, and `&&`/`||` — see [`BinOp`] for why
+            // the last two are a decision rather than a gap.
             _ => None,
         }
     }
@@ -154,22 +162,44 @@ impl<'a> ASTBuilder<'a> {
         let (name, params) = self.deconstruct_declarator(declarator)?;
 
         let body = node.child_by_field_name("body")?;
-        let mut statements = Vec::new();
-        let mut cursor = body.walk();
-
-        for child in body.named_children(&mut cursor) {
-            statements.extend(self.build_statement(child));
-        }
 
         Some(Function {
             name,
             params,
-            body: Compound {
-                statements,
-                span: self.span(body),
-            },
+            body: self.build_compound(body),
             span: self.span(node),
         })
+    }
+
+    /// A `compound_statement`'s children as a statement list.
+    fn build_compound(&self, node: Node) -> Compound {
+        let mut statements = Vec::new();
+        let mut cursor = node.walk();
+
+        for child in node.named_children(&mut cursor) {
+            statements.extend(self.build_statement(child));
+        }
+
+        Compound {
+            statements,
+            span: self.span(node),
+        }
+    }
+
+    /// An `if` branch or a loop body — a position where the grammar allows any
+    /// single statement rather than a block.
+    ///
+    /// A braceless one becomes a one-statement [`Compound`] carrying that
+    /// statement's own span, so the CAst has one shape for both forms. See
+    /// [`StmtKind::If`] for why the CAst models these positions this way.
+    fn build_block(&self, node: Node) -> Compound {
+        if node.kind() == "compound_statement" {
+            return self.build_compound(node);
+        }
+        Compound {
+            statements: self.build_statement(node),
+            span: self.span(node),
+        }
     }
 
     /// `None` when the definition has no name we can resolve — `int (*f(void))(int)`
@@ -234,13 +264,69 @@ impl<'a> ASTBuilder<'a> {
                 StmtKind::Return(node.named_child(0).map(|e| self.build_expression(e))),
                 span,
             )],
-            kind => vec![Statement::new(
-                StmtKind::Unsupported {
-                    kind: kind.to_string(),
-                },
+            "if_statement" => vec![Statement::new(
+                self.build_if(node)
+                    .unwrap_or_else(|| self.unsupported_stmt_kind(node)),
                 span,
             )],
+            "while_statement" => vec![Statement::new(
+                self.build_while(node)
+                    .unwrap_or_else(|| self.unsupported_stmt_kind(node)),
+                span,
+            )],
+            _ => vec![Statement::new(self.unsupported_stmt_kind(node), span)],
         }
+    }
+
+    fn unsupported_stmt_kind(&self, node: Node) -> StmtKind {
+        StmtKind::Unsupported {
+            kind: node.kind().to_string(),
+        }
+    }
+
+    /// `None` only when a field the grammar marks *required* is missing, which
+    /// means the parse is broken — not that the construct is unmodelled. The
+    /// distinction does not change the output (both become `Unsupported`) but it
+    /// does change what a reader should conclude from seeing one.
+    ///
+    /// An `else` whose statement cannot be reached is the interesting case: it
+    /// sinks the whole `if` rather than lowering as an `if` with no `else`.
+    /// Dropping just the `else` would be a silent mistranslation of the kind
+    /// this stage exists to avoid.
+    fn build_if(&self, node: Node) -> Option<StmtKind> {
+        assert_eq!(node.kind(), "if_statement");
+
+        let condition = self.build_expression(node.child_by_field_name("condition")?);
+        let then_branch = self.build_block(node.child_by_field_name("consequence")?);
+
+        // The `alternative` field holds an `else_clause`, not the branch
+        // itself; the statement is that clause's only child. `else if` is an
+        // `if_statement` in that position, so chains nest rather than needing a
+        // representation of their own.
+        let else_branch = match node.child_by_field_name("alternative") {
+            Some(clause) => Some(self.build_block(clause.named_child(0)?)),
+            None => None,
+        };
+
+        Some(StmtKind::If {
+            condition,
+            then_branch,
+            else_branch,
+        })
+    }
+
+    /// `None` only when a required field is missing, as in [`Self::build_if`].
+    ///
+    /// `do_statement` is a separate node kind in the grammar and is not routed
+    /// here, so there is no risk of a `do { .. } while (c);` reaching this and
+    /// losing its first, unconditional iteration. See [`StmtKind::While`].
+    fn build_while(&self, node: Node) -> Option<StmtKind> {
+        assert_eq!(node.kind(), "while_statement");
+
+        Some(StmtKind::While {
+            condition: self.build_expression(node.child_by_field_name("condition")?),
+            body: self.build_block(node.child_by_field_name("body")?),
+        })
     }
 
     /// One `StmtKind` per declarator, so `int a, b = 2;` yields two. Splitting
@@ -518,7 +604,7 @@ mod tests {
 
     #[test]
     fn collect_unsupported_reports_kind_and_span() {
-        let src = "int f() { while (1) { } return 1 + \"x\"; }";
+        let src = "int f() { goto end; return 1 + \"x\"; }";
         let found = collect_unsupported(&lower(src));
         let reported: Vec<_> = found
             .iter()
@@ -527,10 +613,255 @@ mod tests {
         assert_eq!(
             reported,
             [
-                ("while_statement", "while (1) { }"),
+                ("goto_statement", "goto end;"),
                 ("string_literal", "\"x\""),
             ]
         );
+    }
+
+    // ---- Control flow: `if` (step 4) ----
+
+    #[test]
+    fn if_statements_lower() {
+        let unit = lower("int f(int a) { if (a) { g(1); } else { g(2); } }");
+        match &first_function(&unit).body.statements[0].kind {
+            StmtKind::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                assert!(matches!(&condition.kind, ExprKind::Variable(Identifier(n)) if n == "a"));
+                assert_eq!(then_branch.statements.len(), 1);
+                let else_branch = else_branch.as_ref().expect("an else branch");
+                assert_eq!(else_branch.statements.len(), 1);
+            }
+            other => panic!("expected If, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_if_without_else_has_no_else_branch() {
+        let unit = lower("int f(int a) { if (a) { g(1); } }");
+        match &first_function(&unit).body.statements[0].kind {
+            StmtKind::If { else_branch, .. } => assert!(else_branch.is_none()),
+            other => panic!("expected If, got {other:?}"),
+        }
+    }
+
+    /// The grammar allows any single statement as a branch. Both forms end up
+    /// as a `Compound`, and the braceless one takes the span of the statement
+    /// it wraps — there is no wider node to point at.
+    #[test]
+    fn braceless_branches_become_one_statement_compounds() {
+        let src = "int f(int a) { if (a) return 1; else return 2; }";
+        let unit = lower(src);
+        match &first_function(&unit).body.statements[0].kind {
+            StmtKind::If {
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                assert_eq!(then_branch.span.slice(src), "return 1;");
+                assert!(matches!(
+                    then_branch.statements[0].kind,
+                    StmtKind::Return(Some(_))
+                ));
+
+                // The `else_clause` wrapper does not survive: the branch is its
+                // child, so the span starts at `return`, not at `else`.
+                let else_branch = else_branch.as_ref().expect("an else branch");
+                assert_eq!(else_branch.span.slice(src), "return 2;");
+            }
+            other => panic!("expected If, got {other:?}"),
+        }
+    }
+
+    /// `else if` is just an `if_statement` in the `else` position, so chains
+    /// nest and need no representation of their own.
+    #[test]
+    fn else_if_chains_nest_in_the_else_branch() {
+        let unit = lower("int f(int a, int b) { if (a) { g(1); } else if (b) { g(2); } }");
+        let StmtKind::If { else_branch, .. } = &first_function(&unit).body.statements[0].kind
+        else {
+            panic!("expected If");
+        };
+
+        let else_branch = else_branch.as_ref().expect("an else branch");
+        assert_eq!(else_branch.statements.len(), 1);
+        assert!(matches!(
+            else_branch.statements[0].kind,
+            StmtKind::If { .. }
+        ));
+    }
+
+    /// `&&` is not in `BinOp` and deliberately never will be, so `a && b` is an
+    /// unmodelled *expression*. That must not cost us the `if` wrapped around
+    /// it: the statement still lowers, and the gap is reported at the condition
+    /// instead of swallowing both branches.
+    #[test]
+    fn an_unmodelled_condition_does_not_sink_the_if() {
+        let src = "int f(int a, int b) { if (a && b) { g(1); } else { h(); } }";
+        let unit = lower(src);
+
+        let statement = &first_function(&unit).body.statements[0];
+        assert!(matches!(statement.kind, StmtKind::If { .. }));
+
+        // The parentheses are part of the reported span: the condition field is
+        // the `parenthesized_expression`, and unwrapping it keeps the outer
+        // node's span while taking the inner node's kind.
+        let reported: Vec<_> = collect_unsupported(&unit)
+            .iter()
+            .map(|u| (u.kind.clone(), u.span.slice(src)))
+            .collect();
+        assert_eq!(reported, [("binary_expression".to_string(), "(a && b)")]);
+    }
+
+    // ---- Control flow: `while` (step 4) ----
+
+    #[test]
+    fn while_statements_lower() {
+        let unit = lower("int f(int n) { while (n < 10) { g(n); n = n + 1; } return n; }");
+        match &first_function(&unit).body.statements[0].kind {
+            StmtKind::While { condition, body } => {
+                assert!(matches!(
+                    &condition.kind,
+                    ExprKind::BinaryOp {
+                        op: BinOp::Lt,
+                        ..
+                    }
+                ));
+                assert_eq!(body.statements.len(), 2);
+            }
+            other => panic!("expected While, got {other:?}"),
+        }
+    }
+
+    /// Same shape as a braceless `if` branch: the body is still a `Compound`,
+    /// and it takes the span of the statement it wraps.
+    #[test]
+    fn a_braceless_while_body_becomes_a_one_statement_compound() {
+        let src = "int f(int n) { while (n) n = n - 1; return n; }";
+        let unit = lower(src);
+        match &first_function(&unit).body.statements[0].kind {
+            StmtKind::While { body, .. } => {
+                assert_eq!(body.span.slice(src), "n = n - 1;");
+                assert!(matches!(body.statements[0].kind, StmtKind::Assign { .. }));
+            }
+            other => panic!("expected While, got {other:?}"),
+        }
+    }
+
+    /// `do { .. } while (c);` runs its body once before the first test, so it is
+    /// a different statement — not a `while` with the fields in another order.
+    /// Lowering it to [`StmtKind::While`] would drop that first iteration, which
+    /// is why `do_statement` is a node kind of its own and stays unmodelled.
+    #[test]
+    fn do_while_is_unsupported_not_lowered_as_a_while() {
+        let unit = lower("int f(int n) { do { n = n - 1; } while (n); return n; }");
+        assert!(matches!(
+            &first_function(&unit).body.statements[0].kind,
+            StmtKind::Unsupported { kind } if kind == "do_statement"
+        ));
+    }
+
+    /// A `break` or `continue` is not modelled, and a modelled loop is exactly
+    /// where one turns up. The loop still lowers — the gap is reported at the
+    /// statement inside it rather than swallowing the whole body.
+    #[test]
+    fn break_and_continue_are_reported_inside_a_modelled_loop() {
+        let src = "int f(int n) { while (n) { if (n) continue; break; } return n; }";
+        let unit = lower(src);
+        assert!(matches!(
+            first_function(&unit).body.statements[0].kind,
+            StmtKind::While { .. }
+        ));
+
+        let reported: Vec<_> = collect_unsupported(&unit)
+            .iter()
+            .map(|u| (u.kind.clone(), u.span.slice(src)))
+            .collect();
+        assert_eq!(
+            reported,
+            [
+                ("continue_statement".to_string(), "continue;"),
+                ("break_statement".to_string(), "break;"),
+            ]
+        );
+    }
+
+    /// Nesting is the case stage 3's walk cares about: a loop inside a branch
+    /// inside a loop has to come back as three levels of tree, not a flat list.
+    #[test]
+    fn loops_and_branches_nest_in_each_other() {
+        let unit = lower("int f(int n) { while (n) { if (n) { while (n) { g(n); } } } return n; }");
+        let StmtKind::While { body, .. } = &first_function(&unit).body.statements[0].kind else {
+            panic!("expected While");
+        };
+        let StmtKind::If { then_branch, .. } = &body.statements[0].kind else {
+            panic!("expected If inside the loop");
+        };
+        assert!(matches!(
+            then_branch.statements[0].kind,
+            StmtKind::While { .. }
+        ));
+    }
+
+    // ---- Comparison operators (step 4) ----
+
+    #[test]
+    fn comparison_operators_lower() {
+        let cases = [
+            ("a < b", BinOp::Lt),
+            ("a > b", BinOp::Gt),
+            ("a <= b", BinOp::Le),
+            ("a >= b", BinOp::Ge),
+            ("a == b", BinOp::Eq),
+            ("a != b", BinOp::Ne),
+        ];
+
+        for (source_op, expected) in cases {
+            let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
+            match &first_function(&unit).body.statements[0].kind {
+                StmtKind::Return(Some(expression)) => match &expression.kind {
+                    ExprKind::BinaryOp { op, .. } => assert_eq!(*op, expected, "for `{source_op}`"),
+                    other => panic!("expected BinaryOp for `{source_op}`, got {other:?}"),
+                },
+                other => panic!("expected Return, got {other:?}"),
+            }
+        }
+    }
+
+    /// The short-circuit operators stay unmodelled *by decision*, not by
+    /// omission — see [`BinOp`]. Modelling them as ordinary binary operators
+    /// would claim both operands are always evaluated, which is what makes
+    /// `p != 0 && g(p)` safe to write and unsafe to reorder.
+    #[test]
+    fn short_circuit_and_bitwise_operators_stay_unsupported() {
+        for source_op in ["a && b", "a || b", "a % b", "a & b", "a | b", "a << b"] {
+            let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
+            match &first_function(&unit).body.statements[0].kind {
+                StmtKind::Return(Some(expression)) => assert!(
+                    matches!(&expression.kind, ExprKind::Unsupported { kind } if kind == "binary_expression"),
+                    "expected `{source_op}` to be unsupported, got {:?}",
+                    expression.kind,
+                ),
+                other => panic!("expected Return, got {other:?}"),
+            }
+        }
+    }
+
+    /// The walker has to reach inside a branch, and through a loop nested in
+    /// one. An unmodelled construct that never showed up in the report would be
+    /// exactly the silent drop this stage's contract is about — and it would
+    /// understate coverage in the evaluation numbers too.
+    #[test]
+    fn unsupported_nodes_inside_branches_are_still_reported() {
+        let src = "int f(int a) { if (a) { while (a) { goto end; } } else { g(\"x\"); } }";
+        let found: Vec<_> = collect_unsupported(&lower(src))
+            .iter()
+            .map(|u| u.kind.clone())
+            .collect();
+        assert_eq!(found, ["goto_statement", "string_literal"]);
     }
 
     // ---- Top-level items (step 4) ----
@@ -603,7 +934,11 @@ mod tests {
             "int j(void) { int *p, **q, a[3]; p = &a[0]; return **q; }",
             "int k(void) { switch (1) { case 1: break; default: ; } return 0; }",
             "int l(void) { f->cb(1); (*g)(2); return 0; }",
+            "int m(void) { if (1) ; else ; return 0; }",
+            "int n(void) { if (1) return 1; else if (2) return 2; }",
+            "int o(void) { if (1) { if (2) { } else { } } return 0; }",
             "int broken(void) { int a = ; return",
+            "int also_broken(void) { if (1) { } else",
         ];
         for src in sources {
             let unit = lower(src);

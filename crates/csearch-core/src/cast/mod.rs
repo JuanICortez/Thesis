@@ -104,6 +104,50 @@ pub enum StmtKind {
 
     Return(Option<Expression>),
 
+    /// `if (c) { .. }`, with an optional `else`.
+    ///
+    /// Both branches are a [`Compound`] rather than a `Box<Statement>`, so a
+    /// braceless branch — `if (c) return 1;` — is modelled as a one-statement
+    /// compound. That inserts braces the source did not write, which is a
+    /// *formatting* difference rather than a semantic one: nothing is dropped,
+    /// nothing is rewritten, and the statement keeps its own span. What it buys
+    /// is that every branch is a statement list, which is the shape both the
+    /// write-set walk and stage 3's atomic-compound granularity want.
+    ///
+    /// Modelling the grammar exactly would instead need `Box<Statement>` plus a
+    /// block-as-statement variant, since the consequence of `if (c) { .. }`
+    /// *is* a compound statement. That variant is still owed for a bare nested
+    /// block; it is not needed here.
+    If {
+        condition: Expression,
+        then_branch: Compound,
+        else_branch: Option<Compound>,
+    },
+
+    /// `while (c) { .. }`.
+    ///
+    /// The body is a [`Compound`] for the same reason an [`StmtKind::If`]
+    /// branch is, and by the same trade: a braceless body gains braces the
+    /// source did not write.
+    ///
+    /// The other two loop forms are deliberately not variants here. `for` is
+    /// [`crate::normalize::for_to_while`]'s job — stage 2 rewrites it into this
+    /// node, so stage 3 sees one loop form. `do { .. } while (c);` evaluates its
+    /// body before the first test, which no rewrite into this node preserves
+    /// without duplicating the body, so it stays `Unsupported`.
+    ///
+    /// **`break` and `continue` are still `Unsupported`,** which means a loop
+    /// that uses either is a modelled `while` around an unmodelled statement —
+    /// reported, and unprintable, rather than mistranslated. That is the honest
+    /// state: modelling them needs a representation of non-local exit, and
+    /// nothing here has one. Treating a `continue` as if it fell through to the
+    /// next statement is exactly the silent mistranslation this stage exists to
+    /// avoid.
+    While {
+        condition: Expression,
+        body: Compound,
+    },
+
     /// A statement stage 1 does not model yet. Carries the tree-sitter node
     /// kind that produced it. Lowering never drops input silently; stage 3
     /// turns these into hard errors.
@@ -112,12 +156,34 @@ pub enum StmtKind {
     },
 }
 
+/// A binary operator stage 1 models.
+///
+/// Arithmetic and comparison share the enum. C gives a comparison an `int`
+/// result, so nothing in the CAst's type-free model tells them apart, and no
+/// rewrite rule can conflate them either — each is a distinct constructor, so
+/// `add(?a, 0) → ?a` cannot reach an `Lt`.
+///
+/// **`&&` and `||` are deliberately absent, and should stay absent.** They
+/// short-circuit: the right operand is evaluated only conditionally, which is
+/// control flow wearing an operator's clothes. Modelling `p && p->x` as an
+/// ordinary [`ExprKind::BinaryOp`] would assert to stage 3 — and to every
+/// rewrite rule — that both operands are always evaluated. That is false, and
+/// it would license reordering them. `Unsupported` is the honest answer until
+/// something models the conditionality. `%` and the bitwise operators are
+/// missing for the duller reason that nothing needs them yet.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BinOp {
     Add,
     Sub,
     Mul,
     Div,
+
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    Eq,
+    Ne,
 }
 
 #[derive(Debug, Clone)]
@@ -172,14 +238,16 @@ pub fn collect_unsupported(unit: &TranslationUnit) -> Vec<Unsupported> {
                 kind: kind.clone(),
                 span: item.span,
             }),
-            ItemKind::Function(function) => {
-                for statement in &function.body.statements {
-                    collect_in_statement(statement, &mut out);
-                }
-            }
+            ItemKind::Function(function) => collect_in_compound(&function.body, &mut out),
         }
     }
     out
+}
+
+fn collect_in_compound(compound: &Compound, out: &mut Vec<Unsupported>) {
+    for statement in &compound.statements {
+        collect_in_statement(statement, out);
+    }
 }
 
 fn collect_in_statement(statement: &Statement, out: &mut Vec<Unsupported>) {
@@ -202,6 +270,28 @@ fn collect_in_statement(statement: &Statement, out: &mut Vec<Unsupported>) {
             if let Some(value) = value {
                 collect_in_expression(value, out);
             }
+        }
+        // In source order: an unmodelled condition is reported before whatever
+        // the branches hold. Recursing into the branches is what keeps the
+        // no-silent-drops contract from stopping at the `if` — an `Unsupported`
+        // nested three blocks deep still has to be visible from the top.
+        StmtKind::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
+            collect_in_expression(condition, out);
+            collect_in_compound(then_branch, out);
+            if let Some(else_branch) = else_branch {
+                collect_in_compound(else_branch, out);
+            }
+        }
+        // Recursing into the body matters more here than anywhere: a `break` or
+        // `continue` is `Unsupported`, so a modelled loop routinely holds one,
+        // and stopping at the `While` would hide it.
+        StmtKind::While { condition, body } => {
+            collect_in_expression(condition, out);
+            collect_in_compound(body, out);
         }
     }
 }
