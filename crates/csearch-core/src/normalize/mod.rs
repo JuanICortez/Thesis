@@ -20,10 +20,15 @@
 //!    lose coverage silently.
 //!
 //! Properties 2 and 3 are checked automatically for every entry in [`PASSES`],
-//! so adding a pass to that table is what enrolls it. Nothing is implemented
-//! yet: every pass is the identity, which satisfies both properties vacuously.
-//! **The contract tests have no teeth until the bodies are real** — see
-//! `no_pass_is_implemented_yet`, which exists to say so out loud.
+//! so adding a pass to that table is what enrolls it.
+//!
+//! `desugar_compound_assign` and `desugar_incdec` are implemented; the rest are
+//! still the identity, which satisfies both properties vacuously. Two of them
+//! are not merely unwritten but *blocked*: `for_to_while` rewrites a construct
+//! stage 1 still lowers to `Unsupported`, which discards the operands, and
+//! `flatten_blocks` needs a bare `{ .. }` to be a statement. Each needs its
+//! construct modelled in [`crate::lower`] first, exactly as compound assignment
+//! and `i++` did.
 
 mod desugar_compound_assign;
 mod desugar_incdec;
@@ -140,22 +145,34 @@ mod tests {
         }
     }
 
-    /// Guards the vacuity admitted in the module docs: while every pass is the
-    /// identity, the contract tests prove nothing. This fails the moment a
-    /// pass does real work — at which point delete it, because the contract
-    /// tests above have become meaningful on their own.
+    /// The contract tests above are only worth running against a pass that
+    /// rewrites something — for an identity function they hold trivially. This
+    /// replaces `no_pass_is_implemented_yet`, which asserted the opposite while
+    /// that was still true of every pass: instead of pinning the vacuity, it
+    /// names the passes that have escaped it.
+    ///
+    /// Add a pass here when it starts doing real work. If this list ever
+    /// matches `PASSES` in full, the test has done its job and can go.
     #[test]
-    fn no_pass_is_implemented_yet() {
-        for (name, pass) in PASSES {
-            for src in CORPUS {
+    fn the_contract_tests_are_not_vacuous() {
+        const IMPLEMENTED: &[&str] = &["desugar_compound_assign", "desugar_incdec"];
+
+        for name in IMPLEMENTED {
+            let (_, pass) = PASSES
+                .iter()
+                .find(|(pass_name, _)| pass_name == name)
+                .unwrap_or_else(|| panic!("`{name}` is not in PASSES"));
+
+            let rewrote_something = CORPUS.iter().any(|src| {
                 let unit = lower(src);
-                assert_eq!(
-                    dump(&unit),
-                    dump(&pass(unit.clone())),
-                    "pass `{name}` now rewrites something — delete this test; \
-                     the contract tests above are no longer vacuous"
-                );
-            }
+                dump(&unit) != dump(&pass(unit.clone()))
+            });
+            assert!(
+                rewrote_something,
+                "`{name}` is listed as implemented but is the identity on the \
+                 whole corpus — either it regressed, or CORPUS lost its input \
+                 for it",
+            );
         }
     }
 }

@@ -162,6 +162,10 @@ fn statement_node(statement: &Statement, spans: Spans) -> Node {
             format!("CompoundAssign {}", op_name(&op.to_binop())),
             vec![expression_node(lhs, spans), expression_node(rhs, spans)],
         ),
+        StmtKind::IncDec { op, target } => (
+            format!("IncDec {op:?}"),
+            vec![expression_node(target, spans)],
+        ),
         StmtKind::ExprStmt(value) => ("ExprStmt".to_string(), vec![expression_node(value, spans)]),
         StmtKind::Return(value) => (
             "Return".to_string(),

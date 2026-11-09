@@ -115,6 +115,12 @@ pub enum StmtKind {
         rhs: Expression,
     },
 
+    /// `i++;`, `++i;`, `i--;` or `--i;` with the resulting value discarded.
+    IncDec {
+        op: IncDecOp,
+        target: Expression,
+    },
+
     ExprStmt(Expression),
 
     Return(Option<Expression>),
@@ -223,6 +229,26 @@ impl AssignOp {
     }
 }
 
+/// Direction of a [`StmtKind::IncDec`].
+///
+/// Prefix and postfix are not distinguished: they differ only in the value of
+/// the expression, and a statement discards it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum IncDecOp {
+    Inc,
+    Dec,
+}
+
+impl IncDecOp {
+    /// The binary operator that `i++` / `i--` desugar around.
+    pub fn to_binop(self) -> BinOp {
+        match self {
+            IncDecOp::Inc => BinOp::Add,
+            IncDecOp::Dec => BinOp::Sub,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BinOp {
     Add,
@@ -317,7 +343,9 @@ fn collect_in_statement(statement: &Statement, out: &mut Vec<Unsupported>) {
             collect_in_expression(lhs, out);
             collect_in_expression(rhs, out);
         }
-        StmtKind::ExprStmt(expression) => collect_in_expression(expression, out),
+        StmtKind::IncDec { target, .. } | StmtKind::ExprStmt(target) => {
+            collect_in_expression(target, out)
+        }
         StmtKind::Return(value) => {
             if let Some(value) = value {
                 collect_in_expression(value, out);

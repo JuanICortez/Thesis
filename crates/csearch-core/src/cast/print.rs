@@ -11,8 +11,8 @@
 use std::fmt::Write as _;
 
 use super::{
-    collect_unsupported, BinOp, Compound, ExprKind, Expression, Function, Identifier, Statement,
-    StmtKind, TranslationUnit, Unsupported,
+    collect_unsupported, BinOp, Compound, ExprKind, Expression, Function, IncDecOp, Identifier,
+    Statement, StmtKind, TranslationUnit, Unsupported,
 };
 
 const INDENT: &str = "    ";
@@ -107,6 +107,13 @@ fn write_statement(out: &mut String, statement: &Statement, depth: usize) {
                 op_symbol(&op.to_binop()),
                 print_expression(rhs)
             );
+        }
+        StmtKind::IncDec { op, target } => {
+            let symbol = match op {
+                IncDecOp::Inc => "++",
+                IncDecOp::Dec => "--",
+            };
+            let _ = writeln!(out, "{}{symbol};", print_expression(target));
         }
         StmtKind::ExprStmt(value) => {
             let _ = writeln!(out, "{};", print_expression(value));
@@ -373,6 +380,20 @@ mod tests {
                  a *= 3;\n    \
                  a /= 4;\n    \
                  return a;\n\
+             }\n",
+        );
+    }
+
+    #[test]
+    fn increment_statements_print_postfix() {
+        assert_eq!(
+            printed("int f(int i) { ++i; i++; --i; i--; return i; }"),
+            "int f(int i) {\n    \
+                 i++;\n    \
+                 i++;\n    \
+                 i--;\n    \
+                 i--;\n    \
+                 return i;\n\
              }\n",
         );
     }

@@ -15,8 +15,8 @@ use treecparser::ops::{AssignOp as CAssignOp, BinOp as CBinOp, UnOp};
 use treecparser::{parse, Mode};
 
 use crate::cast::{
-    AssignOp, BinOp, Compound, ExprKind, Expression, Function, Identifier, Item, ItemKind,
-    Statement, StmtKind, TranslationUnit,
+    AssignOp, BinOp, Compound, ExprKind, Expression, Function, Identifier, IncDecOp, Item,
+    ItemKind, Statement, StmtKind, TranslationUnit,
 };
 use crate::span::Span;
 
@@ -42,6 +42,16 @@ fn compound_assign_op(op: CAssignOp) -> Option<AssignOp> {
         CAssignOp::Mul => Some(AssignOp::Mul),
         CAssignOp::Div => Some(AssignOp::Div),
         _ => None,
+    }
+}
+
+/// Maps a prefix or postfix `++`/`--` onto [`IncDecOp`]; the caller has
+/// already matched on those four operators.
+fn inc_dec_op(op: UnOp) -> IncDecOp {
+    if matches!(op, UnOp::PreInc | UnOp::PostInc) {
+        IncDecOp::Inc
+    } else {
+        IncDecOp::Dec
     }
 }
 
@@ -313,6 +323,16 @@ impl ASTBuilder {
             Kind::Assignment { op, lvalue, rvalue } => {
                 vec![self.build_assignment(node, *op, lvalue, rvalue)]
             }
+            Kind::UnaryOp {
+                op: op @ (UnOp::PreInc | UnOp::PostInc | UnOp::PreDec | UnOp::PostDec),
+                expr,
+            } => vec![Statement::new(
+                StmtKind::IncDec {
+                    op: inc_dec_op(*op),
+                    target: self.build_expression(expr),
+                },
+                span,
+            )],
             kind if is_expression(kind) => {
                 vec![Statement::new(
                     StmtKind::ExprStmt(self.build_expression(node)),
@@ -532,6 +552,41 @@ mod tests {
                 "`{text}` should not be modelled",
             );
         }
+    }
+
+    #[test]
+    fn increment_and_decrement_statements_lower_prefix_or_postfix() {
+        let unit = lower("int f() { int i; i++; ++i; i--; --i; }");
+        let ops: Vec<_> = first_function(&unit).body.statements[1..]
+            .iter()
+            .map(|statement| match &statement.kind {
+                StmtKind::IncDec { op, target } => {
+                    assert!(matches!(&target.kind, ExprKind::Variable(Identifier(n)) if n == "i"));
+                    *op
+                }
+                other => panic!("expected IncDec, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            ops,
+            [IncDecOp::Inc, IncDecOp::Inc, IncDecOp::Dec, IncDecOp::Dec]
+        );
+    }
+
+    #[test]
+    fn increment_in_value_position_stays_unsupported() {
+        let unit = lower("int f() { int i = 0; int j = i++; return j; }");
+        assert_eq!(reported_kinds(&unit), ["UnaryOp"]);
+    }
+
+    #[test]
+    fn increment_of_an_unmodelled_target_is_one_local_unsupported() {
+        let unit = lower("int f(int *p) { p->n++; return 0; }");
+        assert!(matches!(
+            &first_function(&unit).body.statements[0].kind,
+            StmtKind::IncDec { target, .. } if matches!(&target.kind, ExprKind::Unsupported { .. })
+        ));
+        assert_eq!(reported_kinds(&unit), ["StructRef"]);
     }
 
     #[test]

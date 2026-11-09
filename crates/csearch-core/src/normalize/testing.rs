@@ -5,15 +5,9 @@
 
 use crate::cast::TranslationUnit;
 use crate::lower::build_translation_unit;
-use tree_sitter::Parser;
 
 pub fn lower(src: &str) -> TranslationUnit {
-    let mut parser = Parser::new();
-    parser
-        .set_language(&tree_sitter_c::LANGUAGE.into())
-        .expect("C parser");
-    let tree = parser.parse(src, None).expect("parse");
-    build_translation_unit(&tree, src)
+    build_translation_unit(src)
 }
 
 /// Input for the contract properties, with at least one case per planned pass.

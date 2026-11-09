@@ -118,6 +118,10 @@ fn every_modelled_construct_round_trips() {
         "int f(int a) { a /= 2; return a; }",
         "int f(int a, int b) { a += b * 2 + 1; return a; }",
         "int f(int a) { a += g(a); return a; }",
+        // `i++` as a statement; `++i` prints back as `i++`, the same node.
+        "int f(int i) { i++; return i; }",
+        "int f(int i) { ++i; return i; }",
+        "int f(int i) { i--; --i; return i; }",
         // Integer literals normalise to decimal on the way out, so the second
         // pass parses different text than the first and must still agree.
         "int f(void) { return 0x1f + 010 + 42; }",
