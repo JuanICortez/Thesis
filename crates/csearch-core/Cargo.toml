@@ -5,7 +5,6 @@ edition = "2021"
 
 [dependencies]
 slotted-egraphs = { path = "../slotted-egraphs" }
-tree-sitter = "0.26.9"
-tree-sitter-c = "0.24.2"
+treecparser = { git = "ssh://git@github.com/JuanICortez/TreeCParser.git" }
 
 [dev-dependencies]

@@ -96,6 +96,18 @@ fn write_statement(out: &mut String, statement: &Statement, depth: usize) {
                 print_expression(rhs)
             );
         }
+        // For all four modelled operators the compound form is the binary
+        // symbol with `=` appended, so there is no second table to keep in
+        // step with `op_symbol`.
+        StmtKind::CompoundAssign { op, lhs, rhs } => {
+            let _ = writeln!(
+                out,
+                "{} {}= {};",
+                print_expression(lhs),
+                op_symbol(&op.to_binop()),
+                print_expression(rhs)
+            );
+        }
         StmtKind::ExprStmt(value) => {
             let _ = writeln!(out, "{};", print_expression(value));
         }
@@ -255,15 +267,9 @@ pub(super) fn quote(value: &str) -> String {
 mod tests {
     use super::*;
     use crate::lower::build_translation_unit;
-    use tree_sitter::Parser;
 
     fn lower(src: &str) -> TranslationUnit {
-        let mut parser = Parser::new();
-        parser
-            .set_language(&tree_sitter_c::LANGUAGE.into())
-            .expect("C parser");
-        let tree = parser.parse(src, None).expect("parse");
-        build_translation_unit(&tree, src)
+        build_translation_unit(src)
     }
 
     fn printed(src: &str) -> String {
@@ -352,6 +358,23 @@ mod tests {
                 "for `{src}`",
             );
         }
+    }
+
+    /// Stage 1 models `+=` rather than desugaring it, so the printer has to
+    /// emit it back as written — if it printed `a = a + 1` the round-trip
+    /// would still pass while stage 1 quietly did stage 2's job.
+    #[test]
+    fn compound_assignment_prints_as_written() {
+        assert_eq!(
+            printed("int f(int a) { a += 1; a -= 2; a *= 3; a /= 4; return a; }"),
+            "int f(int a) {\n    \
+                 a += 1;\n    \
+                 a -= 2;\n    \
+                 a *= 3;\n    \
+                 a /= 4;\n    \
+                 return a;\n\
+             }\n",
+        );
     }
 
     #[test]
@@ -445,7 +468,7 @@ mod tests {
         let unit = lower("typedef int myint; int f(void) { return 1; }");
         let error = print(&unit).expect_err("typedefs are not modelled");
         assert_eq!(error.len(), 1);
-        assert_eq!(error[0].kind, "type_definition");
+        assert_eq!(error[0].kind, "Typedef");
     }
 
     /// The printer promises compilable C, so a tree that still holds an
@@ -455,6 +478,6 @@ mod tests {
         let unit = lower("int f(void) { goto end; return 1; }");
         let error = print(&unit).expect_err("goto is not modelled");
         assert_eq!(error.len(), 1);
-        assert_eq!(error[0].kind, "goto_statement");
+        assert_eq!(error[0].kind, "Goto");
     }
 }

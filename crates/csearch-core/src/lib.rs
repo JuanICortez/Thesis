@@ -18,4 +18,3 @@ pub mod lang;
 pub mod pattern;
 pub mod rewrite;
 pub mod span;
-pub mod tree_sitter;

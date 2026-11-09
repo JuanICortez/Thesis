@@ -2,7 +2,7 @@
 //!
 //! This module is the tree and the two ways to render it ([`print`], [`dump`]);
 //! nothing here rewrites. The stages that do live beside it, one module per
-//! stage: [`crate::lower`] builds these types from a tree-sitter CST,
+//! stage: [`crate::lower`] builds these types from treecparser's AST,
 //! [`crate::normalize`] rewrites them, and [`crate::abt`] lowers them into the
 //! e-graph language.
 //!
@@ -100,6 +100,21 @@ pub enum StmtKind {
         rhs: Expression,
     },
 
+    /// `a += b`, kept as written.
+    ///
+    /// Stage 1 models rather than desugars, so the operator survives to stage 2
+    /// and [`crate::normalize`]'s `desugar_compound_assign` rewrites this into
+    /// `a = a + b`. Doing that rewrite here would put it in the stage that
+    /// promises not to rewrite, and it would do it unconditionally: desugaring
+    /// duplicates `lhs`, which is only sound when evaluating it twice is the
+    /// same as evaluating it once. `arr[i++] += 1` is the case that is not.
+    /// That judgement belongs in a pass that can decline.
+    CompoundAssign {
+        op: AssignOp,
+        lhs: Expression,
+        rhs: Expression,
+    },
+
     ExprStmt(Expression),
 
     Return(Option<Expression>),
@@ -148,8 +163,8 @@ pub enum StmtKind {
         body: Compound,
     },
 
-    /// A statement stage 1 does not model yet. Carries the tree-sitter node
-    /// kind that produced it. Lowering never drops input silently; stage 3
+    /// A statement stage 1 does not model yet. Carries the label of the
+    /// treecparser node that produced it. Lowering never drops input silently; stage 3
     /// turns these into hard errors.
     Unsupported {
         kind: String,
@@ -171,6 +186,43 @@ pub enum StmtKind {
 /// it would license reordering them. `Unsupported` is the honest answer until
 /// something models the conditionality. `%` and the bitwise operators are
 /// missing for the duller reason that nothing needs them yet.
+/// The compound-assignment operators stage 1 models, for
+/// [`StmtKind::CompoundAssign`].
+///
+/// A separate enum from [`BinOp`] rather than a reuse of it, because only four
+/// of C's ten compound assignments have a `BinOp` to desugar into. Sharing the
+/// enum would make `CompoundAssign { op: BinOp::Lt, .. }` representable, and
+/// [`print`] would render it as `a <= b;` — valid C with an entirely different
+/// meaning. Four variants keep that state out of the type instead of guarding
+/// against it at every use.
+///
+/// `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` are absent for the duller reason
+/// that `%` and the bitwise operators are absent from `BinOp`: nothing needs
+/// them. They lower to `Unsupported`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AssignOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+impl AssignOp {
+    /// The binary operator that `a op= b` desugars around.
+    ///
+    /// Total, and that is the whole point of the enum carrying only these four
+    /// variants: the desugaring pass never has to handle a compound assignment
+    /// it cannot express.
+    pub fn to_binop(self) -> BinOp {
+        match self {
+            AssignOp::Add => BinOp::Add,
+            AssignOp::Sub => BinOp::Sub,
+            AssignOp::Mul => BinOp::Mul,
+            AssignOp::Div => BinOp::Div,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BinOp {
     Add,
@@ -224,7 +276,7 @@ impl Statement {
 /// A construct stage 1 could not model, as reported by [`collect_unsupported`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unsupported {
-    /// The tree-sitter node kind, e.g. `"for_statement"`.
+    /// The treecparser node name, e.g. `"For"`.
     pub kind: String,
     pub span: Span,
 }
@@ -261,7 +313,7 @@ fn collect_in_statement(statement: &Statement, out: &mut Vec<Unsupported>) {
                 collect_in_expression(value, out);
             }
         }
-        StmtKind::Assign { lhs, rhs } => {
+        StmtKind::Assign { lhs, rhs } | StmtKind::CompoundAssign { lhs, rhs, .. } => {
             collect_in_expression(lhs, out);
             collect_in_expression(rhs, out);
         }

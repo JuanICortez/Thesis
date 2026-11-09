@@ -1,4 +1,4 @@
-//! Stage 1: CST → CAst.
+//! Stage 1: C source → CAst.
 //!
 //! Translation only — no semantic rewriting happens here. Rewriting is
 //! [`crate::normalize`]'s job, and keeping the two apart is the point of the
@@ -6,84 +6,105 @@
 //! when a *rewrite* changes.
 //!
 //! Contract: total, never panics, never silently drops. Anything not modelled
-//! becomes an `Unsupported` node rather than nothing.
+//! becomes an `Unsupported` node rather than nothing. An `Unsupported` label
+//! is the treecparser node name (`For`, `Goto`, ...), or the tree-sitter kind
+//! it carries for a construct it could not lift.
 
-use tree_sitter::{Node, Tree};
+use treecparser::ast::{Kind, Node};
+use treecparser::ops::{AssignOp as CAssignOp, BinOp as CBinOp, UnOp};
+use treecparser::{parse, Mode};
 
 use crate::cast::{
-    BinOp, Compound, ExprKind, Expression, Function, Identifier, Item, ItemKind, Statement,
-    StmtKind, TranslationUnit,
+    AssignOp, BinOp, Compound, ExprKind, Expression, Function, Identifier, Item, ItemKind,
+    Statement, StmtKind, TranslationUnit,
 };
 use crate::span::Span;
 
-struct ASTBuilder<'a> {
-    src: &'a str,
+struct ASTBuilder;
+
+pub fn build_translation_unit(source: &str) -> TranslationUnit {
+    ASTBuilder.build_translation_unit(source)
 }
 
-pub fn build_translation_unit(tree: &Tree, source: &str) -> TranslationUnit {
-    let builder = ASTBuilder::new(source);
-    builder.build_translation_unit(tree)
+fn span_of(node: &Node) -> Span {
+    Span::new(node.span.start, node.span.end)
 }
 
-impl<'a> ASTBuilder<'a> {
-    pub fn new(src: &'a str) -> Self {
-        ASTBuilder { src }
+/// Maps a treecparser compound-assignment operator onto the CAst's.
+///
+/// `None` means the operator has no [`BinOp`] to desugar into, which is
+/// exactly the set that stays `Unsupported`: `%=`, `&=`, `|=`, `^=`, `<<=`,
+/// `>>=`. Plain `=` is not a compound assignment and is handled by the caller.
+fn compound_assign_op(op: CAssignOp) -> Option<AssignOp> {
+    match op {
+        CAssignOp::Add => Some(AssignOp::Add),
+        CAssignOp::Sub => Some(AssignOp::Sub),
+        CAssignOp::Mul => Some(AssignOp::Mul),
+        CAssignOp::Div => Some(AssignOp::Div),
+        _ => None,
     }
+}
 
-    // ======================
-    // Extractors
-    // ======================
-
-    fn span(&self, node: Node) -> Span {
-        Span::new(node.start_byte(), node.end_byte())
+/// `None` for `%`, the bitwise operators, and `&&`/`||` — see [`BinOp`] for
+/// why the last two are a decision rather than a gap.
+fn binary_op(op: CBinOp) -> Option<BinOp> {
+    match op {
+        CBinOp::Add => Some(BinOp::Add),
+        CBinOp::Sub => Some(BinOp::Sub),
+        CBinOp::Mul => Some(BinOp::Mul),
+        CBinOp::Div => Some(BinOp::Div),
+        CBinOp::Lt => Some(BinOp::Lt),
+        CBinOp::Gt => Some(BinOp::Gt),
+        CBinOp::Le => Some(BinOp::Le),
+        CBinOp::Ge => Some(BinOp::Ge),
+        CBinOp::Eq => Some(BinOp::Eq),
+        CBinOp::Ne => Some(BinOp::Ne),
+        _ => None,
     }
+}
 
-    fn extract_text(&self, node: Node) -> String {
-        node.utf8_text(self.src.as_bytes())
-            .unwrap_or_default()
-            .to_string()
+/// Whether `ty`, the type of a treecparser constant, names an integer type
+/// (`int`, `unsigned long int`, ...) rather than a float, char or string.
+fn is_integer_type(ty: &str) -> bool {
+    ty.ends_with("int")
+}
+
+/// The label an `Unsupported` node reports for `node`.
+fn label(node: &Node) -> String {
+    match &node.kind {
+        Kind::Unsupported { ts_kind } => ts_kind.clone(),
+        kind => kind.name().to_string(),
     }
+}
 
-    fn extract_identifier(&self, node: Node) -> Identifier {
-        assert_eq!(node.kind(), "identifier");
-        let name = self.extract_text(node);
-        Identifier(name)
-    }
+/// Whether `kind` is an expression, which sits in statement position as an
+/// expression statement.
+fn is_expression(kind: &Kind) -> bool {
+    matches!(
+        kind,
+        Kind::ArrayRef { .. }
+            | Kind::BinaryOp { .. }
+            | Kind::Cast { .. }
+            | Kind::CompoundLiteral { .. }
+            | Kind::Constant { .. }
+            | Kind::ExprList { .. }
+            | Kind::FuncCall { .. }
+            | Kind::Id { .. }
+            | Kind::StructRef { .. }
+            | Kind::TernaryOp { .. }
+            | Kind::UnaryOp { .. }
+    )
+}
 
-    /// Peels a declarator down to the identifier it eventually names.
-    ///
-    /// C declarators nest: `int *p`, `int a[10]`, `int (*f)(void)`. Only the
-    /// innermost node is an `identifier`, so this recurses rather than
-    /// asserting. The `usize` is the pointer depth stripped on the way down;
-    /// callers currently discard it, since the CAst does not model types yet.
-    fn unwrap_declarator(&self, node: Node) -> Option<(Identifier, usize)> {
-        match node.kind() {
-            "identifier" => Some((self.extract_identifier(node), 0)),
-            "pointer_declarator" => {
-                let inner = node.child_by_field_name("declarator")?;
-                let (name, depth) = self.unwrap_declarator(inner)?;
-                Some((name, depth + 1))
-            }
-            "array_declarator" | "function_declarator" => {
-                let inner = node.child_by_field_name("declarator")?;
-                self.unwrap_declarator(inner)
-            }
-            "parenthesized_declarator" => {
-                let inner = node.named_child(0)?;
-                self.unwrap_declarator(inner)
-            }
-            _ => None,
-        }
-    }
-
+impl ASTBuilder {
     /// Parses an integer literal, honouring the C radix prefixes and the
     /// `u`/`l` suffixes. Returns `None` for anything that is not an integer
     /// this can represent exactly — floats, character constants, overflow —
     /// so the caller can mark it unsupported instead of silently reading it
     /// as `0`.
-    fn extract_number(&self, node: Node) -> Option<i64> {
-        assert_eq!(node.kind(), "number_literal");
-        let text = self.extract_text(node);
+    ///
+    /// The sign is applied before parsing so `-9223372036854775808` fits.
+    fn parse_integer(&self, text: &str, negative: bool) -> Option<i64> {
         let text = text.trim_end_matches(['u', 'U', 'l', 'L']);
 
         let (digits, radix) = match text.get(..2) {
@@ -95,380 +116,299 @@ impl<'a> ASTBuilder<'a> {
             _ => (text, 10),
         };
 
-        i64::from_str_radix(digits, radix).ok()
-    }
-
-    fn get_operation(&self, node: Node) -> Option<BinOp> {
-        let operator = node.child_by_field_name("operator")?;
-        match self.extract_text(operator).as_str() {
-            "+" => Some(BinOp::Add),
-            "-" => Some(BinOp::Sub),
-            "*" => Some(BinOp::Mul),
-            "/" => Some(BinOp::Div),
-            "<" => Some(BinOp::Lt),
-            ">" => Some(BinOp::Gt),
-            "<=" => Some(BinOp::Le),
-            ">=" => Some(BinOp::Ge),
-            "==" => Some(BinOp::Eq),
-            "!=" => Some(BinOp::Ne),
-            // `%`, the bitwise operators, and `&&`/`||` — see [`BinOp`] for why
-            // the last two are a decision rather than a gap.
-            _ => None,
-        }
+        let signed = if negative {
+            format!("-{digits}")
+        } else {
+            digits.to_string()
+        };
+        i64::from_str_radix(&signed, radix).ok()
     }
 
     // ======================
     // Builders
     // ======================
 
-    pub fn build_translation_unit(&self, tree: &Tree) -> TranslationUnit {
-        let root = tree.root_node();
-        assert_eq!(root.kind(), "translation_unit");
+    /// Every top-level item treecparser produced, in source order: the lifted
+    /// nodes plus the ones it reports as skipped (preprocessor lines, ...).
+    pub fn build_translation_unit(&self, source: &str) -> TranslationUnit {
+        // `Recover` never fails and always returns a `FileAST`; the fallback
+        // keeps the contract total anyway.
+        let parsed = match parse(source, Mode::Recover) {
+            Ok(parsed) if matches!(parsed.ast.kind, Kind::FileAst { .. }) => parsed,
+            _ => return self.unparsed_unit(source),
+        };
+        let Kind::FileAst { ext } = &parsed.ast.kind else {
+            return self.unparsed_unit(source);
+        };
 
-        let mut items = Vec::new();
-        let mut cursor = root.walk();
+        let mut items: Vec<Item> = ext
+            .iter()
+            .map(|node| Item::new(self.build_item(node), span_of(node)))
+            .chain(parsed.skipped.iter().map(|skipped| {
+                Item::new(
+                    ItemKind::Unsupported {
+                        kind: skipped.ts_kind.to_string(),
+                    },
+                    Span::new(skipped.span.start, skipped.span.end),
+                )
+            }))
+            .collect();
+        items.sort_by_key(|item| item.span.start);
 
-        for child in root.named_children(&mut cursor) {
-            // A `function_definition` this cannot name — an unnamed parameter,
-            // a declarator too convoluted to unwrap — becomes `Unsupported`
-            // like any other top-level construct. Dropping it would understate
-            // coverage silently, which is the failure mode this stage exists
-            // to avoid.
-            let kind = match child.kind() {
-                "function_definition" => match self.build_function(child) {
-                    Some(function) => ItemKind::Function(function),
-                    None => self.unsupported_item_kind(child),
-                },
-                _ => self.unsupported_item_kind(child),
-            };
-            items.push(Item::new(kind, self.span(child)));
-        }
         TranslationUnit {
             items,
-            span: self.span(root),
+            span: span_of(&parsed.ast),
         }
     }
 
-    fn unsupported_item_kind(&self, node: Node) -> ItemKind {
-        ItemKind::Unsupported {
-            kind: node.kind().to_string(),
+    /// The whole source as a single unsupported item.
+    fn unparsed_unit(&self, source: &str) -> TranslationUnit {
+        let span = Span::new(0, source.len());
+        TranslationUnit {
+            items: vec![Item::new(
+                ItemKind::Unsupported {
+                    kind: "FileAST".to_string(),
+                },
+                span,
+            )],
+            span,
         }
     }
 
-    fn build_function(&self, node: Node) -> Option<Function> {
-        assert_eq!(node.kind(), "function_definition");
+    /// A `FuncDef` this cannot name — an unnamed parameter, a declarator
+    /// treecparser could not lift — becomes `Unsupported` like any other
+    /// top-level construct. Dropping it would understate coverage silently,
+    /// which is the failure mode this stage exists to avoid.
+    fn build_item(&self, node: &Node) -> ItemKind {
+        match self.build_function(node) {
+            Some(function) => ItemKind::Function(function),
+            None => ItemKind::Unsupported { kind: label(node) },
+        }
+    }
 
-        let declarator = node.child_by_field_name("declarator")?;
-        let (name, params) = self.deconstruct_declarator(declarator)?;
-
-        let body = node.child_by_field_name("body")?;
+    fn build_function(&self, node: &Node) -> Option<Function> {
+        let Kind::FuncDef { decl, body, .. } = &node.kind else {
+            return None;
+        };
+        let Kind::Decl {
+            name: Some(name),
+            ty,
+            ..
+        } = &decl.kind
+        else {
+            return None;
+        };
+        let Kind::FuncDecl { args, .. } = &ty.kind else {
+            return None;
+        };
 
         Some(Function {
-            name,
-            params,
-            body: self.build_compound(body),
-            span: self.span(node),
+            name: Identifier(name.clone()),
+            params: self.build_params(args.as_deref())?,
+            body: self.build_block(body),
+            span: span_of(node),
         })
     }
 
-    /// A `compound_statement`'s children as a statement list.
-    fn build_compound(&self, node: Node) -> Compound {
-        let mut statements = Vec::new();
-        let mut cursor = node.walk();
-
-        for child in node.named_children(&mut cursor) {
-            statements.extend(self.build_statement(child));
+    /// `None` when a parameter has no name — `void f(int)` — or the list is
+    /// variadic or K&R. Dropping those would silently change the arity.
+    fn build_params(&self, args: Option<&Node>) -> Option<Vec<Identifier>> {
+        let Some(args) = args else {
+            return Some(Vec::new());
+        };
+        let Kind::ParamList { params } = &args.kind else {
+            return None;
+        };
+        if let [only] = params.as_slice() {
+            if self.is_void_parameter(only) {
+                return Some(Vec::new());
+            }
         }
 
-        Compound {
-            statements,
-            span: self.span(node),
-        }
+        params
+            .iter()
+            .map(|param| match &param.kind {
+                Kind::Decl {
+                    name: Some(name), ..
+                } => Some(Identifier(name.clone())),
+                _ => None,
+            })
+            .collect()
     }
 
-    /// An `if` branch or a loop body — a position where the grammar allows any
-    /// single statement rather than a block.
+    /// The lone `void` of `int f(void)`: an unnamed parameter of plain type `void`.
+    fn is_void_parameter(&self, param: &Node) -> bool {
+        let Kind::Typename { name: None, ty, .. } = &param.kind else {
+            return false;
+        };
+        let Kind::TypeDecl { ty, .. } = &ty.kind else {
+            return false;
+        };
+        matches!(&ty.kind, Kind::IdentifierType { names } if names == &["void"])
+    }
+
+    /// An `if` branch, a loop body, or a function body — a position where the
+    /// grammar allows any single statement rather than a block.
     ///
     /// A braceless one becomes a one-statement [`Compound`] carrying that
     /// statement's own span, so the CAst has one shape for both forms. See
     /// [`StmtKind::If`] for why the CAst models these positions this way.
-    fn build_block(&self, node: Node) -> Compound {
-        if node.kind() == "compound_statement" {
-            return self.build_compound(node);
-        }
-        Compound {
-            statements: self.build_statement(node),
-            span: self.span(node),
-        }
-    }
-
-    /// `None` when the definition has no name we can resolve — `int (*f(void))(int)`
-    /// and friends. Unnamed parameters (`void f(int)`) make the whole
-    /// parameter list `None` rather than silently changing the arity.
-    fn deconstruct_declarator(&self, node: Node) -> Option<(Identifier, Vec<Identifier>)> {
-        if node.kind() != "function_declarator" {
-            return None;
-        }
-
-        let (name, _pointer_depth) =
-            self.unwrap_declarator(node.child_by_field_name("declarator")?)?;
-
-        let params = match node.child_by_field_name("parameters") {
-            Some(param_list) if self.is_void_parameter_list(param_list) => Vec::new(),
-            Some(param_list) => {
-                let mut param_identifiers = Vec::new();
-                let mut cursor = param_list.walk();
-
-                for child in param_list.named_children(&mut cursor) {
-                    if child.kind() == "parameter_declaration" {
-                        let param_node = child.child_by_field_name("declarator")?;
-                        let (param_identifier, _pointer_depth) =
-                            self.unwrap_declarator(param_node)?;
-                        param_identifiers.push(param_identifier);
-                    }
-                }
-                param_identifiers
-            }
-            None => Vec::new(),
-        };
-        Some((name, params))
-    }
-
-    fn is_void_parameter_list(&self, param_list: Node) -> bool {
-        let mut cursor = param_list.walk();
-        let mut children = param_list.named_children(&mut cursor);
-
-        let Some(only) = children.next() else {
-            return false;
-        };
-        if children.next().is_some() || only.kind() != "parameter_declaration" {
-            return false;
-        }
-
-        only.child_by_field_name("declarator").is_none()
-            && only
-                .child_by_field_name("type")
-                .is_some_and(|node| self.extract_text(node) == "void")
-    }
-
-    fn build_statement(&self, node: Node) -> Vec<Statement> {
-        let span = self.span(node);
-        match node.kind() {
-            "declaration" => self
-                .process_declaration(node)
-                .into_iter()
-                .map(|kind| Statement::new(kind, span))
-                .collect(),
-            "expression_statement" => vec![self.process_expression_statement(node)],
-            "return_statement" => vec![Statement::new(
-                StmtKind::Return(node.named_child(0).map(|e| self.build_expression(e))),
-                span,
-            )],
-            "if_statement" => vec![Statement::new(
-                self.build_if(node)
-                    .unwrap_or_else(|| self.unsupported_stmt_kind(node)),
-                span,
-            )],
-            "while_statement" => vec![Statement::new(
-                self.build_while(node)
-                    .unwrap_or_else(|| self.unsupported_stmt_kind(node)),
-                span,
-            )],
-            _ => vec![Statement::new(self.unsupported_stmt_kind(node), span)],
+    fn build_block(&self, node: &Node) -> Compound {
+        match &node.kind {
+            Kind::Compound { block_items } => Compound {
+                statements: block_items
+                    .iter()
+                    .flat_map(|item| self.build_statement(item))
+                    .collect(),
+                span: span_of(node),
+            },
+            _ => Compound {
+                statements: self.build_statement(node),
+                span: span_of(node),
+            },
         }
     }
 
-    fn unsupported_stmt_kind(&self, node: Node) -> StmtKind {
-        StmtKind::Unsupported {
-            kind: node.kind().to_string(),
-        }
-    }
-
-    /// `None` only when a field the grammar marks *required* is missing, which
-    /// means the parse is broken — not that the construct is unmodelled. The
-    /// distinction does not change the output (both become `Unsupported`) but it
-    /// does change what a reader should conclude from seeing one.
-    ///
-    /// An `else` whose statement cannot be reached is the interesting case: it
-    /// sinks the whole `if` rather than lowering as an `if` with no `else`.
-    /// Dropping just the `else` would be a silent mistranslation of the kind
-    /// this stage exists to avoid.
-    fn build_if(&self, node: Node) -> Option<StmtKind> {
-        assert_eq!(node.kind(), "if_statement");
-
-        let condition = self.build_expression(node.child_by_field_name("condition")?);
-        let then_branch = self.build_block(node.child_by_field_name("consequence")?);
-
-        // The `alternative` field holds an `else_clause`, not the branch
-        // itself; the statement is that clause's only child. `else if` is an
-        // `if_statement` in that position, so chains nest rather than needing a
-        // representation of their own.
-        let else_branch = match node.child_by_field_name("alternative") {
-            Some(clause) => Some(self.build_block(clause.named_child(0)?)),
-            None => None,
-        };
-
-        Some(StmtKind::If {
-            condition,
-            then_branch,
-            else_branch,
-        })
-    }
-
-    /// `None` only when a required field is missing, as in [`Self::build_if`].
-    ///
-    /// `do_statement` is a separate node kind in the grammar and is not routed
-    /// here, so there is no risk of a `do { .. } while (c);` reaching this and
-    /// losing its first, unconditional iteration. See [`StmtKind::While`].
-    fn build_while(&self, node: Node) -> Option<StmtKind> {
-        assert_eq!(node.kind(), "while_statement");
-
-        Some(StmtKind::While {
-            condition: self.build_expression(node.child_by_field_name("condition")?),
-            body: self.build_block(node.child_by_field_name("body")?),
-        })
-    }
-
-    /// One `StmtKind` per declarator, so `int a, b = 2;` yields two. Splitting
-    /// them into separate statements is stage 2's job; this only reports what
-    /// the declarator list contains.
-    fn process_declaration(&self, node: Node) -> Vec<StmtKind> {
-        assert_eq!(node.kind(), "declaration");
-
-        let mut declarations = Vec::new();
-        let mut cursor = node.walk();
-
-        let declarators = node.children_by_field_name("declarator", &mut cursor);
-
-        for declarator in declarators {
-            declarations.push(self.process_declarator(declarator).unwrap_or_else(|| {
-                StmtKind::Unsupported {
-                    kind: declarator.kind().to_string(),
-                }
-            }));
-        }
-        declarations
-    }
-
-    fn process_declarator(&self, declarator: Node) -> Option<StmtKind> {
-        match declarator.kind() {
-            "init_declarator" => {
-                let (name, _pointer_depth) =
-                    self.unwrap_declarator(declarator.child_by_field_name("declarator")?)?;
-                let value = self.build_expression(declarator.child_by_field_name("value")?);
-                Some(StmtKind::Declaration {
-                    name,
-                    value: Some(value),
-                })
-            }
-            // Everything else is an uninitialized declarator: `int a;`,
-            // `int *p;`, `int a[10];`, `int (*f)(void);`
-            _ => {
-                let (name, _pointer_depth) = self.unwrap_declarator(declarator)?;
-                Some(StmtKind::Declaration { name, value: None })
-            }
-        }
-    }
-
-    fn process_expression_statement(&self, node: Node) -> Statement {
-        assert_eq!(node.kind(), "expression_statement");
-        let span = self.span(node);
-
-        // An empty statement (`;`) has no child.
-        let Some(expression_child) = node.named_child(0) else {
-            return Statement::new(
-                StmtKind::Unsupported {
-                    kind: node.kind().to_string(),
+    fn build_statement(&self, node: &Node) -> Vec<Statement> {
+        let span = span_of(node);
+        match &node.kind {
+            Kind::Decl {
+                name: Some(name),
+                init,
+                ..
+            } => vec![Statement::new(
+                StmtKind::Declaration {
+                    name: Identifier(name.clone()),
+                    value: init.as_deref().map(|value| self.build_expression(value)),
                 },
                 span,
-            );
-        };
+            )],
+            Kind::DeclList { decls } => decls
+                .iter()
+                .flat_map(|decl| self.build_statement(decl))
+                .collect(),
+            Kind::Return { expr } => vec![Statement::new(
+                StmtKind::Return(expr.as_deref().map(|value| self.build_expression(value))),
+                span,
+            )],
+            Kind::If {
+                cond,
+                iftrue,
+                iffalse,
+            } => vec![Statement::new(
+                StmtKind::If {
+                    condition: self.build_expression(cond),
+                    then_branch: self.build_block(iftrue),
+                    else_branch: iffalse.as_deref().map(|branch| self.build_block(branch)),
+                },
+                span,
+            )],
+            Kind::While { cond, stmt } => vec![Statement::new(
+                StmtKind::While {
+                    condition: self.build_expression(cond),
+                    body: self.build_block(stmt),
+                },
+                span,
+            )],
+            Kind::Assignment { op, lvalue, rvalue } => {
+                vec![self.build_assignment(node, *op, lvalue, rvalue)]
+            }
+            kind if is_expression(kind) => {
+                vec![Statement::new(
+                    StmtKind::ExprStmt(self.build_expression(node)),
+                    span,
+                )]
+            }
+            _ => vec![Statement::new(
+                StmtKind::Unsupported { kind: label(node) },
+                span,
+            )],
+        }
+    }
 
-        let kind = self
-            .build_expression_statement_kind(expression_child)
-            .unwrap_or_else(|| StmtKind::Unsupported {
-                kind: expression_child.kind().to_string(),
-            });
+    fn build_assignment(
+        &self,
+        node: &Node,
+        op: CAssignOp,
+        lvalue: &Node,
+        rvalue: &Node,
+    ) -> Statement {
+        let span = span_of(node);
+
+        // `a += b` keeps its operator rather than collapsing into `a = b`.
+        // It is *not* desugared here either: that duplicates the lhs, and
+        // only stage 2 is allowed to rewrite.
+        let kind = if op == CAssignOp::Assign {
+            StmtKind::Assign {
+                lhs: self.build_expression(lvalue),
+                rhs: self.build_expression(rvalue),
+            }
+        } else if let Some(op) = compound_assign_op(op) {
+            StmtKind::CompoundAssign {
+                op,
+                lhs: self.build_expression(lvalue),
+                rhs: self.build_expression(rvalue),
+            }
+        } else {
+            StmtKind::Unsupported { kind: label(node) }
+        };
         Statement::new(kind, span)
     }
 
-    fn build_expression_statement_kind(&self, node: Node) -> Option<StmtKind> {
-        match node.kind() {
-            "assignment_expression" => {
-                let lhs = node.child_by_field_name("left")?;
-                let rhs = node.child_by_field_name("right")?;
-
-                // `a += b` is not a plain assignment — modelling it as one
-                // would silently drop the operator. Desugaring is stage 2's
-                // job, so anything but `=` is unsupported here.
-                let operator = node.child_by_field_name("operator")?;
-                if self.extract_text(operator) != "=" {
-                    return None;
-                }
-
-                Some(StmtKind::Assign {
-                    lhs: self.build_expression(lhs),
-                    rhs: self.build_expression(rhs),
-                })
-            }
-            _ => Some(StmtKind::ExprStmt(self.build_expression(node))),
-        }
-    }
-
-    fn build_expression(&self, node: Node) -> Expression {
-        let span = self.span(node);
+    fn build_expression(&self, node: &Node) -> Expression {
         let kind = self
             .build_expression_kind(node)
-            .unwrap_or_else(|| self.unsupported_expr_kind(node));
-        Expression::new(kind, span)
+            .unwrap_or_else(|| ExprKind::Unsupported { kind: label(node) });
+        Expression::new(kind, span_of(node))
     }
 
     /// `None` means "stage 1 cannot model this node", which the caller turns
     /// into [`ExprKind::Unsupported`]. Every `?` in here is a construct we do
     /// not handle yet, not an internal error.
-    fn build_expression_kind(&self, node: Node) -> Option<ExprKind> {
-        match node.kind() {
-            "identifier" => Some(ExprKind::Variable(self.extract_identifier(node))),
-            "parenthesized_expression" => Some(self.build_expression(node.named_child(0)?).kind),
-            "number_literal" => Some(ExprKind::Int(self.extract_number(node)?)),
-            "binary_expression" => {
-                let lhs = node.child_by_field_name("left")?;
-                let rhs = node.child_by_field_name("right")?;
-
-                Some(ExprKind::BinaryOp {
-                    op: self.get_operation(node)?,
-                    lhs: Box::new(self.build_expression(lhs)),
-                    rhs: Box::new(self.build_expression(rhs)),
-                })
+    fn build_expression_kind(&self, node: &Node) -> Option<ExprKind> {
+        match &node.kind {
+            Kind::Id { name } => Some(ExprKind::Variable(Identifier(name.clone()))),
+            Kind::Constant { ty, value } if is_integer_type(ty) => {
+                Some(ExprKind::Int(self.parse_integer(value, false)?))
             }
-            "call_expression" => {
-                let callee = node.child_by_field_name("function")?;
+            // `-1` is a sign applied to the literal that starts right after it.
+            // Anything further away is a real unary expression.
+            Kind::UnaryOp {
+                op: op @ (UnOp::Minus | UnOp::Plus),
+                expr,
+            } if matches!(&expr.kind, Kind::Constant { ty, .. } if is_integer_type(ty))
+                && expr.span.start == node.span.start + 1 =>
+            {
+                let Kind::Constant { value, .. } = &expr.kind else {
+                    return None;
+                };
+                Some(ExprKind::Int(
+                    self.parse_integer(value, *op == UnOp::Minus)?,
+                ))
+            }
+            Kind::BinaryOp { op, left, right } => Some(ExprKind::BinaryOp {
+                op: binary_op(*op)?,
+                lhs: Box::new(self.build_expression(left)),
+                rhs: Box::new(self.build_expression(right)),
+            }),
+            Kind::FuncCall { name, args } => {
                 // Calls through a pointer or a member (`f->cb(x)`) are not
                 // modelled: the callee is an `Identifier`, not an expression.
-                if callee.kind() != "identifier" {
+                let Kind::Id { name: callee } = &name.kind else {
                     return None;
-                }
-                let args = node
-                    .child_by_field_name("arguments")
-                    .map_or(Vec::new(), |args_list| {
-                        args_list
-                            .named_children(&mut args_list.walk())
-                            .map(|arg| self.build_expression(arg))
-                            .collect()
-                    });
-
+                };
+                let args = match args.as_deref().map(|args| &args.kind) {
+                    Some(Kind::ExprList { exprs }) => {
+                        exprs.iter().map(|arg| self.build_expression(arg)).collect()
+                    }
+                    _ => Vec::new(),
+                };
                 Some(ExprKind::Call {
-                    callee: self.extract_identifier(callee),
+                    callee: Identifier(callee.clone()),
                     args,
                 })
             }
             _ => None,
-        }
-    }
-
-    fn unsupported_expr_kind(&self, node: Node) -> ExprKind {
-        ExprKind::Unsupported {
-            kind: node.kind().to_string(),
         }
     }
 }
@@ -477,15 +417,9 @@ impl<'a> ASTBuilder<'a> {
 mod tests {
     use super::*;
     use crate::cast::{collect_unsupported, ExprKind, StmtKind};
-    use tree_sitter::Parser;
 
     fn lower(src: &str) -> TranslationUnit {
-        let mut parser = Parser::new();
-        parser
-            .set_language(&tree_sitter_c::LANGUAGE.into())
-            .expect("C parser");
-        let tree = parser.parse(src, None).expect("parse");
-        build_translation_unit(&tree, src)
+        build_translation_unit(src)
     }
 
     fn first_function(unit: &TranslationUnit) -> &Function {
@@ -559,16 +493,45 @@ mod tests {
                 other => panic!("expected Unsupported, got {other:?}"),
             })
             .collect();
-        assert_eq!(kinds, ["for_statement", "goto_statement"]);
+        assert_eq!(kinds, ["For", "Goto"]);
     }
 
+    /// Regression, and the reason this node exists: the operator used to be
+    /// read past entirely, so `a += 2` lowered to `a = 2`. Asserting the
+    /// operator *and* that the node is not an `Assign` pins both halves.
     #[test]
-    fn compound_assignment_is_unsupported_not_mistranslated() {
-        let unit = lower("int f() { int a; a += 2; }");
-        assert!(matches!(
-            &first_function(&unit).body.statements[1].kind,
-            StmtKind::Unsupported { kind } if kind == "assignment_expression"
-        ));
+    fn compound_assignment_keeps_its_operator() {
+        let cases = [
+            ("+=", AssignOp::Add),
+            ("-=", AssignOp::Sub),
+            ("*=", AssignOp::Mul),
+            ("/=", AssignOp::Div),
+        ];
+
+        for (text, expected) in cases {
+            let unit = lower(&format!("int f() {{ int a; a {text} 2; }}"));
+            match &first_function(&unit).body.statements[1].kind {
+                StmtKind::CompoundAssign { op, .. } => assert_eq!(*op, expected, "for `{text}`"),
+                other => panic!("expected CompoundAssign for `{text}`, got {other:?}"),
+            }
+        }
+    }
+
+    /// The compound assignments with no `BinOp` to desugar into. Modelling one
+    /// would leave stage 2 holding a node it cannot rewrite, so lowering stops
+    /// here instead — the same trade as `%` and the bitwise operators.
+    #[test]
+    fn compound_assignments_without_a_binop_stay_unsupported() {
+        for text in ["%=", "&=", "|=", "^=", "<<=", ">>="] {
+            let unit = lower(&format!("int f() {{ int a; a {text} 2; }}"));
+            assert!(
+                matches!(
+                    &first_function(&unit).body.statements[1].kind,
+                    StmtKind::Unsupported { kind } if kind == "Assignment"
+                ),
+                "`{text}` should not be modelled",
+            );
+        }
     }
 
     #[test]
@@ -577,7 +540,7 @@ mod tests {
         match &first_function(&unit).body.statements[0].kind {
             StmtKind::Return(Some(e)) => assert!(matches!(
                 &e.kind,
-                ExprKind::Unsupported { kind } if kind == "string_literal"
+                ExprKind::Unsupported { kind } if kind == "Constant"
             )),
             other => panic!("expected Return, got {other:?}"),
         }
@@ -599,7 +562,7 @@ mod tests {
         assert!(matches!(values[1], ExprKind::Int(8)));
         assert!(matches!(values[2], ExprKind::Int(42)));
         // A float is not an i64 — better unsupported than silently 0.
-        assert!(matches!(&values[3], ExprKind::Unsupported { kind } if kind == "number_literal"));
+        assert!(matches!(&values[3], ExprKind::Unsupported { kind } if kind == "Constant"));
     }
 
     #[test]
@@ -610,13 +573,7 @@ mod tests {
             .iter()
             .map(|u| (u.kind.as_str(), u.span.slice(src)))
             .collect();
-        assert_eq!(
-            reported,
-            [
-                ("goto_statement", "goto end;"),
-                ("string_literal", "\"x\""),
-            ]
-        );
+        assert_eq!(reported, [("Goto", "goto end;"), ("Constant", "\"x\""),]);
     }
 
     // ---- Control flow: `if` (step 4) ----
@@ -706,14 +663,11 @@ mod tests {
         let statement = &first_function(&unit).body.statements[0];
         assert!(matches!(statement.kind, StmtKind::If { .. }));
 
-        // The parentheses are part of the reported span: the condition field is
-        // the `parenthesized_expression`, and unwrapping it keeps the outer
-        // node's span while taking the inner node's kind.
         let reported: Vec<_> = collect_unsupported(&unit)
             .iter()
             .map(|u| (u.kind.clone(), u.span.slice(src)))
             .collect();
-        assert_eq!(reported, [("binary_expression".to_string(), "(a && b)")]);
+        assert_eq!(reported, [("BinaryOp".to_string(), "a && b")]);
     }
 
     // ---- Control flow: `while` (step 4) ----
@@ -725,10 +679,7 @@ mod tests {
             StmtKind::While { condition, body } => {
                 assert!(matches!(
                     &condition.kind,
-                    ExprKind::BinaryOp {
-                        op: BinOp::Lt,
-                        ..
-                    }
+                    ExprKind::BinaryOp { op: BinOp::Lt, .. }
                 ));
                 assert_eq!(body.statements.len(), 2);
             }
@@ -744,7 +695,7 @@ mod tests {
         let unit = lower(src);
         match &first_function(&unit).body.statements[0].kind {
             StmtKind::While { body, .. } => {
-                assert_eq!(body.span.slice(src), "n = n - 1;");
+                assert_eq!(body.span.slice(src), "n = n - 1");
                 assert!(matches!(body.statements[0].kind, StmtKind::Assign { .. }));
             }
             other => panic!("expected While, got {other:?}"),
@@ -760,7 +711,7 @@ mod tests {
         let unit = lower("int f(int n) { do { n = n - 1; } while (n); return n; }");
         assert!(matches!(
             &first_function(&unit).body.statements[0].kind,
-            StmtKind::Unsupported { kind } if kind == "do_statement"
+            StmtKind::Unsupported { kind } if kind == "DoWhile"
         ));
     }
 
@@ -783,8 +734,8 @@ mod tests {
         assert_eq!(
             reported,
             [
-                ("continue_statement".to_string(), "continue;"),
-                ("break_statement".to_string(), "break;"),
+                ("Continue".to_string(), "continue;"),
+                ("Break".to_string(), "break;"),
             ]
         );
     }
@@ -841,7 +792,7 @@ mod tests {
             let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
             match &first_function(&unit).body.statements[0].kind {
                 StmtKind::Return(Some(expression)) => assert!(
-                    matches!(&expression.kind, ExprKind::Unsupported { kind } if kind == "binary_expression"),
+                    matches!(&expression.kind, ExprKind::Unsupported { kind } if kind == "BinaryOp"),
                     "expected `{source_op}` to be unsupported, got {:?}",
                     expression.kind,
                 ),
@@ -861,7 +812,7 @@ mod tests {
             .iter()
             .map(|u| u.kind.clone())
             .collect();
-        assert_eq!(found, ["goto_statement", "string_literal"]);
+        assert_eq!(found, ["Goto", "Constant"]);
     }
 
     // ---- Top-level items (step 4) ----
@@ -882,18 +833,15 @@ mod tests {
                 ItemKind::Unsupported { kind } => kind.clone(),
             })
             .collect();
-        assert_eq!(
-            kinds,
-            ["declaration", "type_definition", "struct_specifier", "fn f"]
-        );
+        assert_eq!(kinds, ["Decl", "Typedef", "Decl", "fn f"]);
 
         // And the diagnostics walker sees them, with spans that slice back.
         let reported: Vec<_> = collect_unsupported(&unit)
             .iter()
             .map(|u| u.span.slice(src))
             .collect();
-        // `struct_specifier` is the declaration's *type*, so its span stops
-        // before the `;` the other two include.
+        // treecparser's span for a bare `struct` declaration stops before the
+        // `;` the other two include.
         assert_eq!(
             reported,
             ["int g = 1;", "typedef int myint;", "struct S { int x; }"]
@@ -909,7 +857,7 @@ mod tests {
         assert_eq!(unit.functions().count(), 0);
         assert!(matches!(
             &unit.items[0].kind,
-            ItemKind::Unsupported { kind } if kind == "function_definition"
+            ItemKind::Unsupported { kind } if kind == "FuncDef"
         ));
     }
 
@@ -945,5 +893,133 @@ mod tests {
             // Exercising the walker too — it must not panic either.
             let _ = collect_unsupported(&unit);
         }
+    }
+
+    // ---- Recover mode ----
+
+    fn reported_kinds(unit: &TranslationUnit) -> Vec<String> {
+        collect_unsupported(unit)
+            .iter()
+            .map(|u| u.kind.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_broken_statement_keeps_its_function() {
+        let unit = lower("int f(int x) { x = 1; @@@; return x; }");
+        let statements = &first_function(&unit).body.statements;
+
+        assert!(matches!(statements[0].kind, StmtKind::Assign { .. }));
+        assert!(matches!(
+            statements.last().expect("a statement").kind,
+            StmtKind::Return(Some(_))
+        ));
+        assert!(reported_kinds(&unit).contains(&"ERROR".to_string()));
+    }
+
+    #[test]
+    fn an_error_inside_an_if_body_keeps_the_if() {
+        let unit = lower("int f(int x) { if (x) { x @ 3; } return x; }");
+        let statements = &first_function(&unit).body.statements;
+
+        let StmtKind::If { then_branch, .. } = &statements[0].kind else {
+            panic!("expected If, got {:?}", statements[0].kind);
+        };
+        assert!(matches!(
+            &then_branch.statements[0].kind,
+            StmtKind::Unsupported { kind } if kind == "ERROR"
+        ));
+        assert!(matches!(statements[1].kind, StmtKind::Return(Some(_))));
+    }
+
+    /// The error is an extra child of the expression, so lifting its fields
+    /// alone would read `x = = 2` as `x = 2` and lose the error.
+    #[test]
+    fn a_malformed_assignment_is_one_local_unsupported() {
+        let unit = lower("int f(int x) { x = = 2; return x; }");
+        let statements = &first_function(&unit).body.statements;
+
+        assert_eq!(reported_kinds(&unit), ["assignment_expression"]);
+        assert!(matches!(statements[1].kind, StmtKind::Return(Some(_))));
+    }
+
+    /// A missing operand is an empty `identifier`; lifting it as-is would
+    /// produce a variable with no name.
+    #[test]
+    fn a_missing_operand_is_unsupported_inside_its_expression() {
+        let unit = lower("int f(int x) { return x + ; }");
+
+        assert_eq!(reported_kinds(&unit), ["identifier"]);
+        match &first_function(&unit).body.statements[0].kind {
+            StmtKind::Return(Some(e)) => {
+                assert!(matches!(&e.kind, ExprKind::BinaryOp { op: BinOp::Add, .. }))
+            }
+            other => panic!("expected Return, got {other:?}"),
+        }
+    }
+
+    /// tree-sitter has already repaired the structure, so nothing is lost and
+    /// nothing is unsupported.
+    #[test]
+    fn a_missing_semicolon_is_repaired_not_reported() {
+        let unit = lower("int f(int x) { x = 1 return x; }");
+
+        assert!(reported_kinds(&unit).is_empty());
+        assert_eq!(first_function(&unit).body.statements.len(), 2);
+    }
+
+    #[test]
+    fn a_gnu_asm_label_on_a_global_is_a_sibling_item() {
+        let unit = lower("int f(int) __asm__(\"f\");");
+        let kinds: Vec<_> = unit
+            .items
+            .iter()
+            .map(|item| match &item.kind {
+                ItemKind::Unsupported { kind } => kind.as_str(),
+                ItemKind::Function(_) => "fn",
+            })
+            .collect();
+
+        assert_eq!(kinds, ["Decl", "gnu_asm_expression"]);
+    }
+
+    #[test]
+    fn a_gnu_asm_label_on_a_local_keeps_the_declaration() {
+        let unit = lower("int f(int x) { int y __asm__(\"y\"); return x; }");
+        let statements = &first_function(&unit).body.statements;
+
+        assert!(matches!(
+            &statements[0].kind,
+            StmtKind::Declaration { name, .. } if name.0 == "y"
+        ));
+        assert!(matches!(
+            &statements[1].kind,
+            StmtKind::Unsupported { kind } if kind == "gnu_asm_expression"
+        ));
+    }
+
+    /// A broken parameter changes the arity, so the function cannot be named
+    /// and becomes an unsupported item, like an unnamed parameter does.
+    #[test]
+    fn a_broken_parameter_makes_the_function_an_unsupported_item() {
+        let unit = lower("int f(int x, @@) { return x; }");
+
+        assert_eq!(unit.functions().count(), 0);
+        assert!(matches!(
+            &unit.items[0].kind,
+            ItemKind::Unsupported { kind } if kind == "FuncDef"
+        ));
+    }
+
+    #[test]
+    fn a_broken_item_does_not_take_its_neighbours() {
+        let unit = lower("int g(int x) { return x; } int f(void) { int a = ; return");
+
+        assert_eq!(unit.functions().count(), 1);
+        assert_eq!(first_function(&unit).name.0, "g");
+        assert!(matches!(
+            &unit.items[1].kind,
+            ItemKind::Unsupported { kind } if kind == "ERROR"
+        ));
     }
 }

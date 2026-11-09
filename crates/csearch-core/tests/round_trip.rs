@@ -20,15 +20,9 @@ use csearch_core::cast::{
 };
 use csearch_core::lower::build_translation_unit;
 use csearch_core::span::Span;
-use tree_sitter::Parser;
 
 fn lower(src: &str) -> TranslationUnit {
-    let mut parser = Parser::new();
-    parser
-        .set_language(&tree_sitter_c::LANGUAGE.into())
-        .expect("C parser");
-    let tree = parser.parse(src, None).expect("parse");
-    build_translation_unit(&tree, src)
+    build_translation_unit(src)
 }
 
 /// Asserts the property for one tree, and returns the printed C.
@@ -114,6 +108,16 @@ fn every_modelled_construct_round_trips() {
         "int f(void) { return 1 / (2 * 3); }",
         "int f(void) { return (1 + 2) * (3 - 4) / (5 + 6); }",
         "int f(void) { return ((1)) + (2); }",
+        // Compound assignment, which stage 1 models and stage 2 desugars. The
+        // round trip is what pins that stage 1 has not desugared it early:
+        // `a = a + 1` and `a += 1` dump differently, so a printer or lowerer
+        // that collapsed one into the other would fail here.
+        "int f(int a) { a += 1; return a; }",
+        "int f(int a) { a -= 1; return a; }",
+        "int f(int a) { a *= 2; return a; }",
+        "int f(int a) { a /= 2; return a; }",
+        "int f(int a, int b) { a += b * 2 + 1; return a; }",
+        "int f(int a) { a += g(a); return a; }",
         // Integer literals normalise to decimal on the way out, so the second
         // pass parses different text than the first and must still agree.
         "int f(void) { return 0x1f + 010 + 42; }",

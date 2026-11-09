@@ -155,6 +155,13 @@ fn statement_node(statement: &Statement, spans: Spans) -> Node {
             "Assign".to_string(),
             vec![expression_node(lhs, spans), expression_node(rhs, spans)],
         ),
+        // Labelled `CompoundAssign Add`, not `BinaryOp Add`: the two are
+        // different nodes, and `dump` equality is what the round-trip property
+        // compares with, so it has to be able to tell them apart.
+        StmtKind::CompoundAssign { op, lhs, rhs } => (
+            format!("CompoundAssign {}", op_name(&op.to_binop())),
+            vec![expression_node(lhs, spans), expression_node(rhs, spans)],
+        ),
         StmtKind::ExprStmt(value) => ("ExprStmt".to_string(), vec![expression_node(value, spans)]),
         StmtKind::Return(value) => (
             "Return".to_string(),
@@ -241,15 +248,9 @@ fn quote(value: &str) -> String {
 mod tests {
     use super::*;
     use crate::lower::build_translation_unit;
-    use tree_sitter::Parser;
 
     fn lower(src: &str) -> TranslationUnit {
-        let mut parser = Parser::new();
-        parser
-            .set_language(&tree_sitter_c::LANGUAGE.into())
-            .expect("C parser");
-        let tree = parser.parse(src, None).expect("parse");
-        build_translation_unit(&tree, src)
+        build_translation_unit(src)
     }
 
     fn dumped(src: &str) -> String {
@@ -327,7 +328,7 @@ TranslationUnit
 TranslationUnit
 └─ Function f params: []
    └─ Compound
-      ├─ Unsupported statement goto_statement
+      ├─ Unsupported statement Goto
       └─ Return
          └─ Int 1
 ",
@@ -361,6 +362,28 @@ TranslationUnit
             );
             assert!(labels.insert(expected), "`{expected}` is used twice");
         }
+    }
+
+    /// A compound assignment must not dump like the `Assign` plus `BinaryOp`
+    /// it desugars into, or `dump` equality could not tell a tree stage 2 has
+    /// rewritten from one it has not.
+    #[test]
+    fn compound_assignment_is_one_node_not_two() {
+        assert_eq!(
+            dumped("int f(int a) { a += 1; }"),
+            "\
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      └─ CompoundAssign Add
+         ├─ Variable a
+         └─ Int 1
+",
+        );
+        assert_ne!(
+            dumped("int f(int a) { a += 1; }"),
+            dumped("int f(int a) { a = a + 1; }"),
+        );
     }
 
     /// Branches are labelled rather than left as two `Compound`s, so which is
@@ -510,8 +533,8 @@ TranslationUnit @0..25
             dumped("typedef int myint;\nint x = 1;\nint f(void) { return 1; }"),
             "\
 TranslationUnit
-├─ Unsupported item type_definition
-├─ Unsupported item declaration
+├─ Unsupported item Typedef
+├─ Unsupported item Decl
 └─ Function f params: []
    └─ Compound
       └─ Return
