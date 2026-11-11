@@ -74,6 +74,16 @@ fn every_modelled_construct_round_trips() {
         "int f(void) { int a = 1; a = 2; return a; }",
         "int f(int a) { g(a); return a; }",
         "int f(void) { return; }",
+        // Loops: every clause present, absent, and comma-separated.
+        "int f(int n) { for (int i = 0; i < n; i++) { g(i); } return 0; }",
+        "int f(void) { for (;;) { g(1); } return 0; }",
+        "int f(int i, int j) { for (i = 0, j = 9; i < j; i += 2, j--) { } return 0; }",
+        "int f(int n) { for (int i = 0, j = n; i < j; i++) { } return 0; }",
+        "int f(int n) { do { n = n - 1; } while (n > 0); return n; }",
+        "int f(int n) { do { while (n) { n--; } } while (n); return n; }",
+        "int f(int n) { while (n) { if (n > 5) { break; } if (n < 2) { continue; } n--; } return n; }",
+        "int f(int n) { for (; n; n--) { if (n) continue; } return 0; }",
+        "int f(int n) { do { if (n) break; } while (n); return n; }",
         // Calls.
         "int f(void) { return g(); }",
         "int f(int a) { return g(a, 1, h(a)); }",
