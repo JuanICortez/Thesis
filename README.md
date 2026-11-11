@@ -17,6 +17,21 @@ csearch/                              ← repo root, Cargo workspace
     └── c-samples/                    ← small .c files for tests + benches
 ```
 
+## Pipeline
+
+```
+C source ─TreeCParser→ treecparser AST ─lower→ CAst ─normalize→ CAst (simplified) ─abt→ RecExpr + SpanTree ─→ e-graph
+```
+
+| Stage | Module (`csearch-core/src`) | Role |
+|---|---|---|
+| Parse | `treecparser` (dependency) | C source → tree-sitter CST → `treecparser::ast::Kind` |
+| 1 | `lower.rs` | `Kind` → CAst. Translation only; unmodelled constructs become `Unsupported`, never dropped |
+| 2 | `normalize/` | CAst → CAst. Semantics-preserving rewrite passes, one per file, listed in `PASSES` |
+| 3 | `abt.rs` | Normalized CAst → `RecExpr<CSubset>` and `SpanTree`, ready for the e-graph (not implemented yet) |
+
+Details: [`CST_TO_CAST_PLAN.md`](crates/csearch-core/CST_TO_CAST_PLAN.md) and [`TREECPARSER_FRONTEND.md`](crates/csearch-core/TREECPARSER_FRONTEND.md).
+
 ## Building
 
 ```bash
