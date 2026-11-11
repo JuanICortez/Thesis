@@ -190,6 +190,15 @@ fn statement_node(statement: &Statement, spans: Spans) -> Node {
             );
             ("If".to_string(), children)
         }
+        StmtKind::Break => ("Break".to_string(), Vec::new()),
+        StmtKind::Continue => ("Continue".to_string(), Vec::new()),
+        StmtKind::DoWhile { body, condition } => (
+            "DoWhile".to_string(),
+            vec![
+                labelled_compound_node(body, "Body", spans),
+                expression_node(condition, spans),
+            ],
+        ),
         StmtKind::While { condition, body } => (
             "While".to_string(),
             vec![
@@ -197,6 +206,35 @@ fn statement_node(statement: &Statement, spans: Spans) -> Node {
                 labelled_compound_node(body, "Body", spans),
             ],
         ),
+        // Each clause is a labelled child, so an omitted one is visibly absent
+        // rather than shifting its siblings' positions.
+        StmtKind::For {
+            init,
+            condition,
+            step,
+            body,
+        } => {
+            let clause = |label: &str, statements: &[Statement]| {
+                Node::new(
+                    label,
+                    statement.span,
+                    spans,
+                    statements
+                        .iter()
+                        .map(|s| statement_node(s, spans))
+                        .collect(),
+                )
+            };
+            let mut children = vec![clause("Init", init)];
+            children.extend(
+                condition.iter().map(|c| {
+                    Node::new("Condition", c.span, spans, vec![expression_node(c, spans)])
+                }),
+            );
+            children.push(clause("Step", step));
+            children.push(labelled_compound_node(body, "Body", spans));
+            ("For".to_string(), children)
+        }
         StmtKind::Unsupported { kind } => (format!("Unsupported statement {kind}"), Vec::new()),
     };
 

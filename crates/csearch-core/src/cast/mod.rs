@@ -123,6 +123,21 @@ pub enum StmtKind {
 
     ExprStmt(Expression),
 
+    /// `break;`.
+    ///
+    /// Carries no target: the nearest enclosing loop is the target, and the
+    /// CAst has no labels or `switch`, so there is nothing else it could mean.
+    /// That stops being true the day `switch` is modelled, and a `break`
+    /// inside one will need to say which construct it leaves.
+    ///
+    /// Lowering does not check that a loop encloses it. A stray `break` is a C
+    /// compile error and is carried as written rather than diagnosed here.
+    Break,
+
+    /// `continue;`. Jumps to the next test of the nearest enclosing loop — for a
+    /// `for`, via its `step`. See [`StmtKind::Break`] on the missing target.
+    Continue,
+
     Return(Option<Expression>),
 
     /// `if (c) { .. }`, with an optional `else`.
@@ -151,21 +166,57 @@ pub enum StmtKind {
     /// branch is, and by the same trade: a braceless body gains braces the
     /// source did not write.
     ///
-    /// The other two loop forms are deliberately not variants here. `for` is
-    /// [`crate::normalize::for_to_while`]'s job — stage 2 rewrites it into this
-    /// node, so stage 3 sees one loop form. `do { .. } while (c);` evaluates its
-    /// body before the first test, which no rewrite into this node preserves
-    /// without duplicating the body, so it stays `Unsupported`.
+    /// `do { .. } while (c);` is its own variant, [`StmtKind::DoWhile`].
     ///
-    /// **`break` and `continue` are still `Unsupported`,** which means a loop
-    /// that uses either is a modelled `while` around an unmodelled statement —
-    /// reported, and unprintable, rather than mistranslated. That is the honest
-    /// state: modelling them needs a representation of non-local exit, and
-    /// nothing here has one. Treating a `continue` as if it fell through to the
-    /// next statement is exactly the silent mistranslation this stage exists to
-    /// avoid.
+    /// A [`StmtKind::Break`] or [`StmtKind::Continue`] in the body targets this
+    /// loop, or a nearer enclosing one.
     While {
         condition: Expression,
+        body: Compound,
+    },
+
+    /// `do { .. } while (c);`.
+    ///
+    /// Not a [`StmtKind::While`] with the fields reordered: the body runs once
+    /// before the first test, so lowering it to a `While` would drop that
+    /// iteration. Stage 1 keeps it as written; whether stage 2 rewrites it into
+    /// a `While`, and how, is a decision for that pass — the obvious rewrite
+    /// `B; while (c) { B }` duplicates the body, and with it any declaration the
+    /// body holds. The body is a [`Compound`] for the same reason a `while` body
+    /// is.
+    ///
+    /// A [`StmtKind::Continue`] in the body jumps to the *condition*, not past
+    /// it.
+    DoWhile {
+        body: Compound,
+        condition: Expression,
+    },
+
+    /// `for (init; condition; step) { .. }`.
+    ///
+    /// `init` and `step` are statement lists, not single statements: C allows
+    /// `for (int i = 0, j = n; ..; i++, j--)`, and a comma-separated clause is a
+    /// sequence, so each element keeps its own span and shape. They hold only
+    /// simple statements — declarations, assignments, increments, expression
+    /// statements — because that is all C allows in a clause. An empty `init` or
+    /// `step` is an omitted one.
+    ///
+    /// **`condition` is `None` for `for (;;)`, and that means *true*,** not
+    /// false. [`crate::normalize::for_to_while`] has to turn it into a literal
+    /// `1`; a rewrite that simply carried the `None` over would invert the loop.
+    ///
+    /// A declaration in `init` is scoped to the loop in C, but the CAst has no
+    /// scopes and stage 2 rewrites this into `init; while ..` in the enclosing
+    /// block, so `for (int i..)` followed by a second `int i` redeclares it.
+    /// Stage 1 records the declaration; the pass owns the problem.
+    ///
+    /// A [`StmtKind::Continue`] in the body jumps to `step`, not past it, which
+    /// is what makes the naive `init; while (c) { body; step }` rewrite wrong
+    /// for a loop that holds one.
+    For {
+        init: Vec<Statement>,
+        condition: Option<Expression>,
+        step: Vec<Statement>,
         body: Compound,
     },
 
@@ -351,6 +402,7 @@ fn collect_in_statement(statement: &Statement, out: &mut Vec<Unsupported>) {
                 collect_in_expression(value, out);
             }
         }
+        StmtKind::Break | StmtKind::Continue => {}
         // In source order: an unmodelled condition is reported before whatever
         // the branches hold. Recursing into the branches is what keeps the
         // no-silent-drops contract from stopping at the `if` — an `Unsupported`
@@ -366,12 +418,31 @@ fn collect_in_statement(statement: &Statement, out: &mut Vec<Unsupported>) {
                 collect_in_compound(else_branch, out);
             }
         }
-        // Recursing into the body matters more here than anywhere: a `break` or
-        // `continue` is `Unsupported`, so a modelled loop routinely holds one,
-        // and stopping at the `While` would hide it.
+        StmtKind::For {
+            init,
+            condition,
+            step,
+            body,
+        } => {
+            for statement in init {
+                collect_in_statement(statement, out);
+            }
+            if let Some(condition) = condition {
+                collect_in_expression(condition, out);
+            }
+            for statement in step {
+                collect_in_statement(statement, out);
+            }
+            collect_in_compound(body, out);
+        }
         StmtKind::While { condition, body } => {
             collect_in_expression(condition, out);
             collect_in_compound(body, out);
+        }
+        // Body first: that is source order, and the order it executes in.
+        StmtKind::DoWhile { body, condition } => {
+            collect_in_compound(body, out);
+            collect_in_expression(condition, out);
         }
     }
 }

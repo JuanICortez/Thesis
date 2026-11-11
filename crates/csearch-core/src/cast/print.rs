@@ -11,7 +11,7 @@
 use std::fmt::Write as _;
 
 use super::{
-    collect_unsupported, BinOp, Compound, ExprKind, Expression, Function, IncDecOp, Identifier,
+    collect_unsupported, BinOp, Compound, ExprKind, Expression, Function, Identifier, IncDecOp,
     Statement, StmtKind, TranslationUnit, Unsupported,
 };
 
@@ -82,41 +82,12 @@ fn write_statement(out: &mut String, statement: &Statement, depth: usize) {
     indent(out, depth);
 
     match &statement.kind {
-        StmtKind::Declaration { name, value } => {
-            let _ = match value {
-                Some(value) => writeln!(out, "int {} = {};", name.0, print_expression(value)),
-                None => writeln!(out, "int {};", name.0),
-            };
-        }
-        StmtKind::Assign { lhs, rhs } => {
-            let _ = writeln!(
-                out,
-                "{} = {};",
-                print_expression(lhs),
-                print_expression(rhs)
-            );
-        }
-        // For all four modelled operators the compound form is the binary
-        // symbol with `=` appended, so there is no second table to keep in
-        // step with `op_symbol`.
-        StmtKind::CompoundAssign { op, lhs, rhs } => {
-            let _ = writeln!(
-                out,
-                "{} {}= {};",
-                print_expression(lhs),
-                op_symbol(&op.to_binop()),
-                print_expression(rhs)
-            );
-        }
-        StmtKind::IncDec { op, target } => {
-            let symbol = match op {
-                IncDecOp::Inc => "++",
-                IncDecOp::Dec => "--",
-            };
-            let _ = writeln!(out, "{}{symbol};", print_expression(target));
-        }
-        StmtKind::ExprStmt(value) => {
-            let _ = writeln!(out, "{};", print_expression(value));
+        StmtKind::Declaration { .. }
+        | StmtKind::Assign { .. }
+        | StmtKind::CompoundAssign { .. }
+        | StmtKind::IncDec { .. }
+        | StmtKind::ExprStmt(_) => {
+            let _ = writeln!(out, "{};", simple_statement(&statement.kind));
         }
         StmtKind::Return(Some(value)) => {
             let _ = writeln!(out, "return {};", print_expression(value));
@@ -135,9 +106,99 @@ fn write_statement(out: &mut String, statement: &Statement, depth: usize) {
             indent(out, depth);
             out.push_str("}\n");
         }
+        StmtKind::Break => out.push_str("break;\n"),
+        StmtKind::Continue => out.push_str("continue;\n"),
+        StmtKind::DoWhile { body, condition } => {
+            out.push_str("do {\n");
+            write_compound(out, body, depth + 1);
+            indent(out, depth);
+            let _ = writeln!(out, "}} while ({});", print_expression(condition));
+        }
+        StmtKind::For {
+            init,
+            condition,
+            step,
+            body,
+        } => {
+            let _ = writeln!(
+                out,
+                "for ({}) {{",
+                for_header(init, condition.as_ref(), step)
+            );
+            write_compound(out, body, depth + 1);
+            indent(out, depth);
+            out.push_str("}\n");
+        }
         StmtKind::Unsupported { kind } => {
             let _ = writeln!(out, "/* unsupported: {kind} */");
         }
+    }
+}
+
+/// A statement as it reads without its trailing `;`, which is also how it reads
+/// inside a `for` header.
+///
+/// Panics on the compound kinds: stage 1 only puts simple statements in a
+/// `for` clause, and the callers here match on the kind first.
+fn simple_statement(kind: &StmtKind) -> String {
+    match kind {
+        StmtKind::Declaration { name, value } => match value {
+            Some(value) => format!("int {} = {}", name.0, print_expression(value)),
+            None => format!("int {}", name.0),
+        },
+        StmtKind::Assign { lhs, rhs } => {
+            format!("{} = {}", print_expression(lhs), print_expression(rhs))
+        }
+        // For all four modelled operators the compound form is the binary
+        // symbol with `=` appended, so there is no second table to keep in
+        // step with `op_symbol`.
+        StmtKind::CompoundAssign { op, lhs, rhs } => format!(
+            "{} {}= {}",
+            print_expression(lhs),
+            op_symbol(&op.to_binop()),
+            print_expression(rhs)
+        ),
+        StmtKind::IncDec { op, target } => {
+            let symbol = match op {
+                IncDecOp::Inc => "++",
+                IncDecOp::Dec => "--",
+            };
+            format!("{}{symbol}", print_expression(target))
+        }
+        StmtKind::ExprStmt(value) => print_expression(value),
+        other => unreachable!("not a simple statement: {other:?}"),
+    }
+}
+
+/// `init; condition; step`, with an absent part left empty.
+fn for_header(init: &[Statement], condition: Option<&Expression>, step: &[Statement]) -> String {
+    let mut header = format!("{};", clause_list(init));
+    if let Some(condition) = condition {
+        let _ = write!(header, " {}", print_expression(condition));
+    }
+    header.push(';');
+    if !step.is_empty() {
+        let _ = write!(header, " {}", clause_list(step));
+    }
+    header
+}
+
+/// Comma-joined clause statements. Declarations share one `int`, since
+/// `int i = 0, int j = 0` is not C.
+fn clause_list(statements: &[Statement]) -> String {
+    let texts: Vec<String> = statements
+        .iter()
+        .map(|statement| simple_statement(&statement.kind))
+        .collect();
+    let all_declarations = !statements.is_empty()
+        && statements
+            .iter()
+            .all(|statement| matches!(statement.kind, StmtKind::Declaration { .. }));
+    if all_declarations {
+        let declarators: Vec<&str> = texts.iter().map(|text| &text["int ".len()..]).collect();
+        format!("int {}", declarators.join(", "))
+    } else {
+        texts.join(", ")
     }
 }
 
