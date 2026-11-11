@@ -42,7 +42,14 @@ fn desugar_in_statement(statement: &mut Statement) {
                 desugar_in_compound(else_branch);
             }
         }
-        StmtKind::While { body, .. } => desugar_in_compound(body),
+        StmtKind::While { body, .. } | StmtKind::DoWhile { body, .. } => desugar_in_compound(body),
+        StmtKind::For {
+            init, step, body, ..
+        } => {
+            init.iter_mut().for_each(desugar_in_statement);
+            step.iter_mut().for_each(desugar_in_statement);
+            desugar_in_compound(body);
+        }
         StmtKind::IncDec { op, target } if is_duplicable_lvalue(target) => {
             // The synthesized `i + 1` and its `1` have no source text of their
             // own, so both take the range of the `i++` they came from.
@@ -88,7 +95,9 @@ mod tests {
     #[test]
     fn rewrites_inside_branches_and_loops() {
         assert_eq!(
-            desugared("int f(int n) { while (n) { n--; } if (n) { n++; } else { --n; } return n; }"),
+            desugared(
+                "int f(int n) { while (n) { n--; } if (n) { n++; } else { --n; } return n; }"
+            ),
             "int f(int n) {\n    \
                  while (n) {\n        \
                      n = n - 1;\n    \

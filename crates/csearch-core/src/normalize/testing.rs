@@ -29,6 +29,7 @@ pub const CORPUS: &[&str] = &[
     "int f(void) { int i = 0; int j = i++; return j; }",
     // for_to_while — the second case is the `continue` trap
     "int f(void) { for (int i = 0; i < 10; i++) { g(i); } return 0; }",
+    "int f(int n) { do { n--; } while (n); return n; }",
     "int f(void) { for (int i = 0; i < 10; i++) { if (i) continue; g(i); } return 0; }",
     // hoist_declarations — a declaration to lift past a statement, the
     // sibling-collision case, and the uninitialized-inside-a-loop trap

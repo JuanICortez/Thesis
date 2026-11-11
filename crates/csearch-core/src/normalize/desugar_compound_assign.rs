@@ -52,7 +52,14 @@ fn desugar_in_statement(statement: &mut Statement) {
                 desugar_in_compound(else_branch);
             }
         }
-        StmtKind::While { body, .. } => desugar_in_compound(body),
+        StmtKind::While { body, .. } | StmtKind::DoWhile { body, .. } => desugar_in_compound(body),
+        StmtKind::For {
+            init, step, body, ..
+        } => {
+            init.iter_mut().for_each(desugar_in_statement);
+            step.iter_mut().for_each(desugar_in_statement);
+            desugar_in_compound(body);
+        }
         StmtKind::CompoundAssign { lhs, .. } if is_duplicable_lvalue(lhs) => {
             // Taken by value to move `lhs` and `rhs` into the new node rather
             // than cloning both. The guard above already ran, so the `_` arm

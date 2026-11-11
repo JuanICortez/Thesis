@@ -22,19 +22,20 @@
 //! Properties 2 and 3 are checked automatically for every entry in [`PASSES`],
 //! so adding a pass to that table is what enrolls it.
 //!
-//! `desugar_compound_assign` and `desugar_incdec` are implemented; the rest are
-//! still the identity, which satisfies both properties vacuously. Two of them
-//! are not merely unwritten but *blocked*: `for_to_while` rewrites a construct
-//! stage 1 still lowers to `Unsupported`, which discards the operands, and
-//! `flatten_blocks` needs a bare `{ .. }` to be a statement. Each needs its
-//! construct modelled in [`crate::lower`] first, exactly as compound assignment
-//! and `i++` did.
+//! `desugar_compound_assign`, `desugar_incdec` and `for_to_while` are
+//! implemented; the rest are still the identity, which satisfies both
+//! properties vacuously. `flatten_blocks` is *blocked*: it needs a bare `{ .. }`
+//! to be a statement, so stage 1 has to model that first, exactly as compound
+//! assignment, `i++` and `for` did.
 
 mod desugar_compound_assign;
 mod desugar_incdec;
 mod flatten_blocks;
 mod for_to_while;
 mod hoist_declarations;
+// Infrastructure for `for_to_while`'s name-clash case; nothing calls it yet.
+#[cfg_attr(not(test), allow(dead_code))]
+mod rename;
 mod split_declarations;
 
 #[cfg(test)]
@@ -155,7 +156,7 @@ mod tests {
     /// matches `PASSES` in full, the test has done its job and can go.
     #[test]
     fn the_contract_tests_are_not_vacuous() {
-        const IMPLEMENTED: &[&str] = &["desugar_compound_assign", "desugar_incdec"];
+        const IMPLEMENTED: &[&str] = &["desugar_compound_assign", "desugar_incdec", "for_to_while"];
 
         for name in IMPLEMENTED {
             let (_, pass) = PASSES
