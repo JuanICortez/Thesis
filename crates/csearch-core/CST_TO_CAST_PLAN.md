@@ -107,7 +107,7 @@ Passes, in order:
    pass 2; value-position increments never reach it. Mutation-tested: removing
    the guard fails `declines_when_the_target_is_not_a_bare_variable`.
 4. `for_to_while` — `for(init; cond; step) body` → `init; while(cond) { body; step }`.
-   *Blocked:* `for` is `Unsupported`.
+   *Done 2026-11-11*: `continue` becomes `step; continue;`; declines on opaque bodies and name reuse.
 5. `hoist_declarations` — every local declared at the top of the function body,
    initializers left behind as assignments. Unblocked; nothing written.
 6. `flatten_blocks` — collapse redundant nested compounds. *Blocked:*
@@ -409,13 +409,14 @@ Sequenced so the build stays green at every step:
    branch shape and the same `build_block` helper (renamed from `build_branch`,
    since a loop body is not a branch).
 
-   The other two loop forms stay out on purpose. `for` is stage 2's job — it
-   rewrites into this node, which is the whole point of `for_to_while`, so
-   giving it a stage-1 variant too would mean two loop forms reaching stage 3.
-   `do { ... } while (c);` runs its body before the first test, so no rewrite
-   into `While` preserves it without duplicating the body; it is a distinct
-   grammar node and stays `Unsupported`. Pinned by
-   `do_while_is_unsupported_not_lowered_as_a_while`.
+   *Superseded:* `for` (2026-11-11) and `do { ... } while (c);` (2026-11-11)
+   were both modelled in stage 1 afterwards, as `StmtKind::For` and
+   `StmtKind::DoWhile`. `do`-`while` runs its body before the first test, so it
+   is not a `While`; how stage 2 lowers it is open, since `B; while (c) { B }`
+   duplicates the body and any declaration in it.
+
+   *Superseded 2026-11-11: `break` and `continue` are now `StmtKind::Break` and
+   `StmtKind::Continue`, targetless, since `switch` is still unmodelled.*
 
    **`break` and `continue` remain `Unsupported`,** which means a modelled
    `while` routinely holds an unmodelled statement — reported, and unprintable,
