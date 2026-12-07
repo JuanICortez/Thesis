@@ -1,7 +1,10 @@
 //! `for (init; cond; step) body` → `init; while (cond) { body; step }`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use super::rename::{
+    fresh_name, is_readable, names_in, rename_compound, rename_expression, rename_statements,
+};
 use crate::cast::{
     Compound, ExprKind, Expression, Function, Identifier, ItemKind, Statement, StmtKind,
     TranslationUnit,
@@ -25,30 +28,50 @@ use crate::cast::{
 /// its `step` — or a label a `goto` jumps to. Declining is the only sound
 /// answer to a body that cannot be read.
 ///
-/// **2. Every name `init` declares is declared nowhere else in the function.**
-/// A `for` declaration is scoped to the loop, but the rewrite puts it in the
-/// enclosing block, so a second `int i` there — a sibling loop's, an outer
-/// variable's, a parameter's — would be redeclared or clobbered. The CAst has
-/// no scopes to tell those apart, so any repeat counts. That makes two sibling
-/// `for (int i ..)` loops decline together, which is the price of not renaming.
+/// **2. `init` holds no `Unsupported` statement**, which could be a declaration
+/// rule 3 cannot see.
 ///
-/// **3. `init` holds no `Unsupported` statement**, which could be a declaration
-/// rule 2 cannot see.
+/// **3. A name `init` declares is either declared nowhere else in the function,
+/// or can be renamed.** A `for` declaration is scoped to the loop, but the
+/// rewrite puts it in the enclosing block, so a second `int i` there — a
+/// sibling loop's, an outer variable's, a parameter's — would be redeclared or
+/// clobbered. The CAst has no scopes to tell those apart, so any repeat counts
+/// as a clash, and the clashing declaration is renamed throughout the loop to a
+/// fresh `i_1`, `i_2`, … (see [`super::rename`]). A rename that cannot be done
+/// declines the loop. It cannot be done when the loop's own `init`, condition
+/// or `step` holds an `Unsupported` node, which could mention the name; nor when
+/// the function holds one anywhere, which could mention the fresh name. Each
+/// rename leaves one fewer declaration of the old name, so of several sibling
+/// `for (int i ..)` loops the last keeps `i`.
 ///
 /// A missing condition (`for (;;)`) means *true*, so it becomes the literal
 /// `1`; dropping it would invert the loop.
 pub(super) fn for_to_while(mut unit: TranslationUnit) -> TranslationUnit {
     for item in &mut unit.items {
         if let ItemKind::Function(function) = &mut item.kind {
-            let declared = declared_names(function);
-            rewrite_compound(&mut function.body, &declared);
+            let mut names = Names {
+                declared: declared_names(function),
+                taken: names_in(function),
+                can_rename: is_readable(&function.body.statements),
+            };
+            rewrite_compound(&mut function.body, &mut names);
         }
     }
     unit
 }
 
-/// How many times each name is declared in `function`, counting parameters,
-/// declarations, and `for` initializers at every depth.
+/// What the loops of one function need to know about its names.
+struct Names {
+    /// How many times each name is declared, counting parameters, declarations
+    /// and `for` initializers at every depth.
+    declared: HashMap<Identifier, usize>,
+    /// Every name in use, including the fresh ones already handed out.
+    taken: HashSet<Identifier>,
+    /// Whether the whole function is readable, so a fresh name cannot collide
+    /// with one hidden in an `Unsupported` node.
+    can_rename: bool,
+}
+
 fn declared_names(function: &Function) -> HashMap<Identifier, usize> {
     let mut counts = HashMap::new();
     for param in &function.params {
@@ -58,7 +81,7 @@ fn declared_names(function: &Function) -> HashMap<Identifier, usize> {
     counts
 }
 
-fn count_in_compound(compound: &Compound, counts: &mut HashMap<Identifier, usize>) {
+pub(super) fn count_in_compound(compound: &Compound, counts: &mut HashMap<Identifier, usize>) {
     for statement in &compound.statements {
         match &statement.kind {
             StmtKind::Declaration { name, .. } => *counts.entry(name.clone()).or_insert(0) += 1,
@@ -91,68 +114,126 @@ fn count_in_compound(compound: &Compound, counts: &mut HashMap<Identifier, usize
 /// Rewrites the loops nested in each statement, then the statement itself. A
 /// rewritten `for` becomes several statements, so this builds a new list
 /// rather than editing in place.
-fn rewrite_compound(compound: &mut Compound, declared: &HashMap<Identifier, usize>) {
+fn rewrite_compound(compound: &mut Compound, names: &mut Names) {
     let statements = std::mem::take(&mut compound.statements);
     for mut statement in statements {
-        rewrite_nested(&mut statement, declared);
+        rewrite_nested(&mut statement, names);
+        let span = statement.span;
         match statement.kind {
             StmtKind::For {
                 init,
                 condition,
                 step,
                 body,
-            } if can_rewrite(&init, &body, declared) => {
-                let span = statement.span;
-                compound.statements.extend(init);
+            } => match prepare(&init, &condition, &step, &body, names) {
+                Some((init, condition, step, mut body)) => {
+                    compound.statements.extend(init);
 
-                let mut body = body;
-                step_before_continue(&mut body, &step);
-                body.statements.extend(step);
-                let condition =
-                    condition.unwrap_or_else(|| Expression::new(ExprKind::Int(1), span));
-                compound
-                    .statements
-                    .push(Statement::new(StmtKind::While { condition, body }, span));
-            }
-            kind => compound
-                .statements
-                .push(Statement::new(kind, statement.span)),
+                    step_before_continue(&mut body, &step);
+                    body.statements.extend(step);
+                    let condition =
+                        condition.unwrap_or_else(|| Expression::new(ExprKind::Int(1), span));
+                    compound
+                        .statements
+                        .push(Statement::new(StmtKind::While { condition, body }, span));
+                }
+                None => compound.statements.push(Statement::new(
+                    StmtKind::For {
+                        init,
+                        condition,
+                        step,
+                        body,
+                    },
+                    span,
+                )),
+            },
+            kind => compound.statements.push(Statement::new(kind, span)),
         }
     }
 }
 
-fn rewrite_nested(statement: &mut Statement, declared: &HashMap<Identifier, usize>) {
+fn rewrite_nested(statement: &mut Statement, names: &mut Names) {
     match &mut statement.kind {
         StmtKind::If {
             then_branch,
             else_branch,
             ..
         } => {
-            rewrite_compound(then_branch, declared);
+            rewrite_compound(then_branch, names);
             if let Some(else_branch) = else_branch {
-                rewrite_compound(else_branch, declared);
+                rewrite_compound(else_branch, names);
             }
         }
         StmtKind::While { body, .. }
         | StmtKind::DoWhile { body, .. }
-        | StmtKind::For { body, .. } => rewrite_compound(body, declared),
+        | StmtKind::For { body, .. } => rewrite_compound(body, names),
         _ => {}
     }
 }
 
-fn can_rewrite(init: &[Statement], body: &Compound, declared: &HashMap<Identifier, usize>) -> bool {
+type Parts = (Vec<Statement>, Option<Expression>, Vec<Statement>, Compound);
+
+/// The loop's clauses with every clashing declaration renamed, or `None` if the
+/// loop must stay a `for`. Only commits to `names` when it succeeds.
+fn prepare(
+    init: &[Statement],
+    condition: &Option<Expression>,
+    step: &[Statement],
+    body: &Compound,
+    names: &mut Names,
+) -> Option<Parts> {
     let init_is_readable = init
         .iter()
         .all(|statement| !matches!(statement.kind, StmtKind::Unsupported { .. }));
-    let names_are_unique = init.iter().all(|statement| match &statement.kind {
-        StmtKind::Declaration { name, .. } => declared.get(name).copied() == Some(1),
-        _ => true,
-    });
+    if !init_is_readable || holds_unsupported(body) {
+        return None;
+    }
 
-    init_is_readable && names_are_unique && !holds_unsupported(body)
+    let mut parts = (
+        init.to_vec(),
+        condition.clone(),
+        step.to_vec(),
+        body.clone(),
+    );
+    let mut taken = names.taken.clone();
+    let mut renamed = Vec::new();
+
+    for statement in init {
+        let StmtKind::Declaration { name, .. } = &statement.kind else {
+            continue;
+        };
+        if names.declared.get(name).copied() == Some(1) {
+            continue;
+        }
+        if !names.can_rename {
+            return None;
+        }
+
+        let fresh = fresh_name(name, &taken);
+        let (init, condition, step, body) = &parts;
+        parts = (
+            rename_statements(init, name, &fresh)?,
+            match condition {
+                Some(condition) => Some(rename_expression(condition, name, &fresh)?),
+                None => None,
+            },
+            rename_statements(step, name, &fresh)?,
+            rename_compound(body, name, &fresh)?,
+        );
+        taken.insert(fresh);
+        renamed.push(name.clone());
+    }
+
+    names.taken = taken;
+    for name in renamed {
+        if let Some(count) = names.declared.get_mut(&name) {
+            *count -= 1;
+        }
+    }
+    Some(parts)
 }
 
-fn holds_unsupported(compound: &Compound) -> bool {
+pub(super) fn holds_unsupported(compound: &Compound) -> bool {
     compound
         .statements
         .iter()
@@ -333,12 +414,132 @@ mod tests {
     }
 
     #[test]
-    fn declines_when_a_declared_name_is_declared_elsewhere() {
-        unchanged("int f(int i) { for (int i = 0; i < 3; i++) { g(i); } return i; }");
-        unchanged("int f(void) { int i = 9; for (int i = 0; i < 3; i++) { g(i); } return i; }");
-        unchanged(
-            "int f(void) { for (int i = 0; i < 3; i++) { g(i); } for (int i = 0; i < 3; i++) { g(i); } return 0; }",
+    fn a_name_declared_elsewhere_is_renamed_throughout_the_loop() {
+        assert_eq!(
+            rewritten("int f(int i) { for (int i = 0; i < 3; i++) { g(i); } return i; }"),
+            "int f(int i) {\n    \
+                 int i_1 = 0;\n    \
+                 while (i_1 < 3) {\n        \
+                     g(i_1);\n        \
+                     i_1++;\n    \
+                 }\n    \
+                 return i;\n\
+             }\n",
         );
+        let out =
+            rewritten("int f(void) { int i = 9; for (int i = 0; i < 3; i++) { g(i); } return i; }");
+        assert!(
+            out.contains("int i = 9;") && out.contains("while (i_1 < 3)"),
+            "{out}"
+        );
+        assert!(out.contains("return i;"), "{out}");
+    }
+
+    /// Each rename removes one declaration of the old name, so the last sibling
+    /// finds itself alone and keeps it.
+    #[test]
+    fn of_sibling_loops_the_last_keeps_the_name() {
+        assert_eq!(
+            rewritten(
+                "int f(void) { for (int i = 0; i < 3; i++) { g(i); } for (int i = 0; i < 3; i++) { h(i); } return 0; }",
+            ),
+            "int f(void) {\n    \
+                 int i_1 = 0;\n    \
+                 while (i_1 < 3) {\n        \
+                     g(i_1);\n        \
+                     i_1++;\n    \
+                 }\n    \
+                 int i = 0;\n    \
+                 while (i < 3) {\n        \
+                     h(i);\n        \
+                     i++;\n    \
+                 }\n    \
+                 return 0;\n\
+             }\n",
+        );
+    }
+
+    /// Two loops renaming the same name must not both be handed `i_1`: after
+    /// the rewrite they share a block.
+    #[test]
+    fn fresh_names_are_not_reused_between_loops() {
+        let out = rewritten(
+            "int f(int i) { for (int i = 0; i < 3; i++) { g(i); } for (int i = 0; i < 3; i++) { h(i); } return i; }",
+        );
+        assert!(
+            out.contains("int i_1 = 0;") && out.contains("int i_2 = 0;"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_fresh_name_avoids_every_name_in_use() {
+        let out = rewritten(
+            "int f(int i, int i_1) { for (int i = 0; i < i_1; i++) { g(i); } return i; }",
+        );
+        assert!(out.contains("int i_2 = 0;"), "{out}");
+        assert!(out.contains("while (i_2 < i_1)"), "{out}");
+    }
+
+    /// The `step` copied in front of a `continue` is the renamed one.
+    #[test]
+    fn a_renamed_loop_still_gets_its_continue_guard() {
+        let out = rewritten(
+            "int f(int i) { for (int i = 0; i < 3; i++) { if (i) { continue; } } return i; }",
+        );
+        assert_eq!(out.matches("i_1++;").count(), 2, "{out}");
+        assert!(!out.contains("i++;"), "{out}");
+    }
+
+    /// An inner declaration of the same name shadows, and keeps shadowing.
+    #[test]
+    fn a_shadowing_declaration_inside_the_body_is_renamed_with_it() {
+        let out = rewritten(
+            "int f(int i) { for (int i = 0; i < 3; i++) { int i = 5; g(i); } return i; }",
+        );
+        assert!(!out.contains("for"), "{out}");
+        assert!(
+            out.contains("int i_1 = 5;") && out.contains("g(i_1);"),
+            "{out}"
+        );
+    }
+
+    /// Nested loops are rewritten innermost first, so the inner one renames
+    /// and the outer one finds its name unique.
+    #[test]
+    fn nested_loops_that_reuse_a_name_are_both_rewritten() {
+        let out = rewritten(
+            "int f(int n) { for (int i = 0; i < n; i++) { for (int i = 0; i < n; i++) { g(i); } } return 0; }",
+        );
+        assert!(!out.contains("for"), "{out}");
+        assert!(
+            out.contains("int i_1 = 0;") && out.contains("int i = 0;"),
+            "{out}"
+        );
+    }
+
+    /// The function's `switch` is opaque and may mention `i_1`, so no fresh
+    /// name can be trusted.
+    #[test]
+    fn declines_a_rename_when_the_function_hides_a_statement() {
+        unchanged(
+            "int f(int i) { switch (i) { case 1: g(i_1); } for (int i = 0; i < 3; i++) { g(i); } return i; }",
+        );
+    }
+
+    #[test]
+    fn declines_a_rename_when_a_clause_hides_an_expression() {
+        unchanged("int f(int i) { for (int i = 0; i ? 1 : 0; i++) { g(i); } return i; }");
+        unchanged("int f(int i) { for (int i = 0; i < 3; i = i ? 1 : 0) { g(i); } return i; }");
+    }
+
+    /// Without a clash nothing is renamed, so an opaque clause is no obstacle.
+    #[test]
+    fn an_opaque_condition_is_fine_when_nothing_clashes() {
+        let out = dump(&for_to_while(lower(
+            "int f(int n) { for (int i = 0; n ? 1 : 0; i++) { g(i); } return 0; }",
+        )));
+        assert!(out.contains("While") && !out.contains("For"), "{out}");
     }
 
     /// Assigning to an existing variable declares nothing, so there is no clash.
@@ -352,11 +553,11 @@ mod tests {
 
     #[test]
     fn declining_an_inner_loop_does_not_stop_the_outer_one() {
-        let out = rewritten(
-            "int f(int n, int i) { for (; n; n--) { for (int i = 0; i < n; i++) { g(i); } } return 0; }",
-        );
-        assert!(out.contains("for (int i = 0; i < n; i++)"), "{out}");
-        assert!(out.contains("while (n)"), "{out}");
+        let out = dump(&for_to_while(lower(
+            "int f(int n, int i) { for (; n; n--) { for (int i = 0; i ? 1 : 0; i++) { g(i); } } return 0; }",
+        )));
+        assert_eq!(out.matches("For").count(), 1, "{out}");
+        assert_eq!(out.matches("While").count(), 1, "{out}");
     }
 
     #[test]

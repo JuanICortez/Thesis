@@ -19,7 +19,7 @@ pub const CORPUS: &[&str] = &[
     "",
     "int f(void) { return 1; }",
     "int f(int a, int b) { int c = a + b; c = g(c, 1); return c; }",
-    // split_declarations
+    // several declarators in one declaration
     "int f(void) { int a, b = 2; return b; }",
     // desugar_compound_assign — including the aliasing trap
     "int f(void) { int a = 0; a += 1; return a; }",
@@ -30,6 +30,9 @@ pub const CORPUS: &[&str] = &[
     // for_to_while — the second case is the `continue` trap
     "int f(void) { for (int i = 0; i < 10; i++) { g(i); } return 0; }",
     "int f(int n) { do { n--; } while (n); return n; }",
+    // do_while_to_while — the `continue` trap and the name-capture trap
+    "int f(int n) { do { if (n) { continue; } g(n); } while (0); return 0; }",
+    "int f(int x) { do { int x = g(); h(x); } while (x); return 0; }",
     "int f(void) { for (int i = 0; i < 10; i++) { if (i) continue; g(i); } return 0; }",
     // hoist_declarations — a declaration to lift past a statement, the
     // sibling-collision case, and the uninitialized-inside-a-loop trap

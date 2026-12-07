@@ -58,6 +58,13 @@ pub(super) fn rename_statements(
         .collect()
 }
 
+/// Whether `statements` hold no `Unsupported` node, in a statement or an
+/// expression, at any depth.
+pub(super) fn is_readable(statements: &[Statement]) -> bool {
+    let name = Identifier(String::new());
+    rename_statements(statements, &name, &name).is_some()
+}
+
 /// [`rename_statements`] for a single expression.
 pub(super) fn rename_expression(
     expression: &Expression,
@@ -90,7 +97,11 @@ pub(super) fn rename_expression(
     Some(Expression::new(kind, expression.span))
 }
 
-fn rename_compound(compound: &Compound, from: &Identifier, to: &Identifier) -> Option<Compound> {
+pub(super) fn rename_compound(
+    compound: &Compound,
+    from: &Identifier,
+    to: &Identifier,
+) -> Option<Compound> {
     Some(Compound {
         statements: rename_statements(&compound.statements, from, to)?,
         span: compound.span,

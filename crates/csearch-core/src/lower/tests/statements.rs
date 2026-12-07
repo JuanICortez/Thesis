@@ -34,6 +34,45 @@ fn nested_declarators_lower() {
     assert_eq!(names, ["p", "a", "q"]);
 }
 
+/// One `Declaration` per declarator, in source order, so that stage 2 never
+/// has to split a declaration.
+#[test]
+fn multiple_declarators_lower_to_one_declaration_each() {
+    let unit = lower("int f() { int a = 1, b = a + 1, *c; }");
+    let decls: Vec<_> = first_function(&unit)
+        .body
+        .statements
+        .iter()
+        .map(|s| match &s.kind {
+            StmtKind::Declaration { name, value } => (name.0.clone(), value.is_some()),
+            other => panic!("expected Declaration, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        decls,
+        [("a".into(), true), ("b".into(), true), ("c".into(), false)]
+    );
+}
+
+/// The same holds for a `for` initializer, which is lowered separately.
+#[test]
+fn for_init_declarators_lower_to_one_declaration_each() {
+    let unit = lower("int f() { for (int i = 0, j = 1; i < j; i++) { } }");
+    match &first_function(&unit).body.statements[0].kind {
+        StmtKind::For { init, .. } => {
+            let names: Vec<_> = init
+                .iter()
+                .map(|s| match &s.kind {
+                    StmtKind::Declaration { name, .. } => name.0.clone(),
+                    other => panic!("expected Declaration, got {other:?}"),
+                })
+                .collect();
+            assert_eq!(names, ["i", "j"]);
+        }
+        other => panic!("expected For, got {other:?}"),
+    }
+}
+
 #[test]
 fn spans_slice_back_to_source() {
     let src = "int f() { return 1 + 2; }";

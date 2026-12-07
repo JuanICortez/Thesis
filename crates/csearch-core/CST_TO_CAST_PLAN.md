@@ -112,6 +112,12 @@ Passes, in order:
    initializers left behind as assignments. Unblocked; nothing written.
 6. `flatten_blocks` — collapse redundant nested compounds. *Blocked:*
    block-as-statement.
+7. `hoist_value_incdec` — `j = i++` → `j = i; i = i + 1;` and `j = ++i` →
+   `i = i + 1; j = i;`. *Recorded 2026-12-05, not written.* Value-position `++`
+   and `--` lower to `Unsupported` today, so they reach stage 3 as an `Err`
+   (and the write-set walk treats them as writing everything). Needs the
+   statement-position `IncDec` to exist, which it does; the open question is
+   evaluation order when the same variable occurs twice in one expression.
 
 **The blocked three are the same shape as pass 2 was.** Each rewrites a
 construct stage 1 lowers to `Unsupported`, which discards the operands, so each
@@ -159,6 +165,150 @@ passes have escaped that. When the list matches `PASSES` in full, it can go.
 
 **Tests:** before/after C snippets compared through the printer; plus an
 idempotence property — `normalize(normalize(x)) == normalize(x)`.
+
+### Why stage 2 is not an e-graph — recorded 2026-11-25
+
+The alternative considered: load the CAst into an auxiliary e-graph, add the
+desugarings as rewrite rules (`x++ ≡ x = x + 1`, `for ≡ init; while`), saturate,
+and extract with a cost function weighted toward the target forms. Rejected,
+for four reasons.
+
+1. **There is no choice to make.** Equality saturation pays for itself when
+   rewrites compete and no application order is obviously best (the
+   phase-ordering problem). Every stage-2 rewrite is directed, total over its
+   guard, and has exactly one target. Weighted extraction would pick the
+   desugared form every time, so the e-graph reduces to plain term rewriting
+   with the cost of saturation and extraction added.
+
+2. **The guards are not local.** E-graph rules are pattern → pattern; the
+   stage-2 side conditions read the whole function or a scope:
+   - `for_to_while` rewrites only the `continue`s that target *this* loop,
+     not a nested one; picks fresh names from per-function counts; and declines
+     when an `Unsupported` occurs anywhere in the function.
+   - `do_while_to_while` renames a declaration over its scope only — the
+     declaration and the statements after it in its block.
+   - `desugar_compound_assign`/`desugar_incdec` are the only local guards
+     (`is_duplicable_lvalue`), and they are also the most trivial rewrites.
+
+   Each non-local guard would become an e-class analysis or a check that
+   reaches outside the e-graph, both harder to argue sound than the
+   tree walk they replace.
+
+3. **Statements are not terms.** An e-graph represents pure terms. Putting a
+   C statement list into one requires an encoding of sequencing, declarations
+   and effects — which is the problem stage 3's DAG encoding solves, and that
+   encoding is designed for the *normalized* subset. Doing it in stage 2
+   means a second, harder encoding of unnormalized C, built only to run
+   rewrites that have no alternatives.
+
+4. **It breaks the stage-2 contract.** Each pass is separately testable,
+   separately disableable, idempotent, and carries its own soundness argument
+   in its doc comment. A rule set under saturation is reasoned about as a
+   whole, and the extraction cost function becomes one more component whose
+   output has to be argued correct.
+
+**Where an e-graph does fit — stage 3, not an auxiliary one.** Equivalences
+that *do* compete and have no obvious canonical form — `a > b ≡ b < a`,
+commutativity and associativity, `c == 0 ≡ !c`, constant folding — belong in
+stage 3's rule set, where rules already match the expression tree inside each
+instruction. Since this is a search index, they need no extraction at all:
+query and target both saturate and match on e-classes, which is strictly better
+than committing to one weighted representative.
+
+**Corollary for renaming.** Stage 3 binds the body's value names with
+`MultiBind`, so naming is irrelevant once a body reaches the slotted e-graph.
+The renames in `for_to_while` and `do_while_to_while` exist only because the
+CAst has no scopes; they must be *correct* (no capture, no clash), not
+*canonical*. Do not grow stage 2 into a canonical-naming pass.
+
+**Division of labour:** stage 2 is a deterministic pipeline that shrinks C into
+the subset stage 3 accepts; stage 3 is where equivalent forms are explored.
+Scope-sensitive moves such as `hoist_declarations` stay algorithmic — they are
+the kind of rewrite an e-graph handles worst.
+
+### Proposal: meaning over soundness — drafted 2026-12-05, pending decision
+
+**Premise.** csearch is not a compiler. A stage-2 pass only has to keep the
+program's *meaning* as far as search is concerned, not be sound in the
+compiler sense. Under that rule, most of the complexity in `normalize/` is not
+the desugaring itself but clash avoidance and declining, and most of it can go.
+
+Nothing below is implemented. Each item is independent and can be accepted or
+rejected on its own.
+
+#### 1. Remove renaming entirely — recommended
+
+The "Corollary for renaming" above already says the renames exist only because
+the CAst has no scopes, and that `MultiBind` makes names irrelevant in stage 3.
+Without them:
+
+- Two sibling `for (int i …)` loops leave two `int i` declarations in one
+  block. Stage 3's last-def-of-`x` map reads the second as a new def of `i`,
+  so the dependency edges come out the same as with the rename.
+- **Cost:** an outer `i` shadowed by a loop's `int i` and read after the loop
+  gains a false dependency on the loop. Rare, and an extra wrong edge rather
+  than a missing real one.
+- **Side effect:** printed C may redeclare a variable and so not compile.
+  Tree-sitter does not check that, so the print round-trip property still
+  holds.
+
+Removes:
+
+- `rename.rs` (~390 lines with tests).
+- `for_to_while.rs`: `Names`, `declared_names`, `count_in_compound`, the
+  rename loop in `prepare`, and the rename tests.
+- `do_while_to_while.rs`: `avoid_capture`, `holds_continue`, `variables_in`,
+  and the capture tests (moot anyway if item 3 is accepted).
+- `hoist_declarations` trap 1 (collisions) disappears: the pass becomes "move
+  each declaration to the top, leave an assignment behind". The shadowing guard
+  in `flatten_blocks` disappears with it.
+
+#### 2. Stop declining on `Unsupported` — recommended
+
+`for_to_while` rules 1–2 and `do_while_to_while` rules 1–2 decline a loop whose
+body or clauses hold an `Unsupported` node. A declined loop stays a `For` or
+`DoWhile`, which `CSubset` does not accept, so declining loses more than it
+protects. Rewriting anyway is wrong in exactly one case: a `continue` hidden in
+an unmodelled `switch` misses its copy of `step` (or of the exit test).
+
+#### 3. `do B while (c)` → `while (c) B` — needs a decision
+
+- **Gain:** the `continue` trap and the capture trap both vanish, because the
+  condition stays outside the body. The pass shrinks to ~15 lines. The output
+  also has the shape a query written as a `while` has; today's
+  `while (1) { B; if (c == 0) break; }` hides the condition inside an `if`.
+- **Cost:** loses "the body runs at least once". Stage 3 does not model
+  iteration, so that is the only distinction lost — but it *is* a change of
+  meaning, which is why this one is not marked recommended.
+
+#### Keep as they are
+
+- **`step; continue;` in `for_to_while`.** ~20 lines; without it a
+  terminating loop becomes an infinite one, which is a change of meaning.
+- **`for (;;)` → `while (1)`.** Dropping the condition inverts the loop.
+- **`is_duplicable_lvalue`** in `desugar_compound_assign`/`desugar_incdec`.
+  One line, and every non-variable lvalue is still `Unsupported` today.
+
+#### Orthogonal cleanup — optional
+
+About seven functions hand-roll the same recursion over `If`/`While`/
+`DoWhile`/`For` bodies (`rewrite_nested`, `holds_unsupported`,
+`count_in_compound`, `step_before_continue`, `exit_before_continue`, both
+`desugar_in_statement`s). One shared mutable block visitor would remove most of
+it. Independent of the soundness question, but worth more once renaming is
+gone.
+
+#### If accepted, also update
+
+- `normalize/mod.rs` contract 1: "semantics-preserving" → "meaning-preserving
+  for search; may approximate rare cases". Pass doc comments lose their
+  "soundness trap" sections for the traps that no longer apply.
+- The "Corollary for renaming" and "Why stage 2 is not an e-graph" point 2,
+  whose non-local guards mostly disappear (that argument would rest on points
+  1, 3 and 4 alone).
+
+**Rough size effect:** `for_to_while.rs` ~580 → ~250 lines,
+`do_while_to_while.rs` ~485 → under 100 (with item 3), `rename.rs` deleted.
 
 ---
 
@@ -352,6 +502,15 @@ too, which falls out of the write-set walk below.
 - **Provenance of an edge.** A compound is one node, so an edge points at a
   whole `if` and its span is a *range*, not a point. Decide how that surfaces
   in a search result before `abt.rs` is written.
+- **Anti-dependence edges — deferred 2026-12-05, deliberately.** The order
+  holds read-after-write edges and the effect-token chain, nothing else. In
+  `x = 1; y = x; x = 2;` the order is `{(0,1)}`, so `x = 2` is unordered against
+  `y = x`. Node identity is unaffected (element order and edges are both part of
+  it), but the slotted-egraphs matcher (`pomatch.rs`, `avail`) matches a query
+  against any topological linearization, so the query `x = 2; y = x` matches
+  this program although `y` receives 1 there. Fix when it matters: add a
+  write-after-read edge `(reader, later writer)`; write-after-write needs none
+  while no read sits between the two writes. Not verified by a test yet.
 
 **Evaluation byproduct:** counting `Unsupported` nodes plus stage-3 `Err`s
 across a real corpus gives "we fully lower N% of functions" — a real
