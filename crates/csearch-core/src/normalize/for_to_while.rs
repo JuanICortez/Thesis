@@ -1,8 +1,6 @@
 //! `for (init; cond; step) body` → `init; while (cond) { body; step }`.
 
-use crate::cast::{
-    Compound, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit,
-};
+use crate::cast::{Compound, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
 
 /// Rewrites `for` loops into `while` loops so stage 3 sees one loop form.
 ///
@@ -13,17 +11,10 @@ use crate::cast::{
 /// does what the `for` did: every path runs `step` exactly once. A `continue`
 /// inside a nested loop targets that loop and is left alone.
 ///
-/// A loop is rewritten only when all of these hold, and is otherwise left as
-/// it was:
-///
-/// **1. The body holds no `Unsupported` statement.** An unmodelled statement is
-/// opaque and may hide a `continue` that targets this loop — `switch (x) {
-/// case 1: continue; }` is `Unsupported` and discards it, so it cannot be given
-/// its `step` — or a label a `goto` jumps to. Declining is the only sound
-/// answer to a body that cannot be read.
-///
-/// **2. `init` holds no `Unsupported` statement**, which could hide a
-/// declaration or a side effect the rewrite would reorder.
+/// Every `for` is rewritten, even when its body or `init` holds an `Unsupported`
+/// node. The one case that goes wrong is a `continue` hidden in an unmodelled
+/// `switch`: it is discarded, so it misses its `step`. Declining would leave a
+/// `For` that stage 3 rejects, which loses more than it protects.
 ///
 /// A `for` declaration is scoped to the loop, but the rewrite puts it in the
 /// enclosing block, so a second `int i` there is redeclared. That is accepted:
@@ -56,28 +47,16 @@ fn rewrite_compound(compound: &mut Compound) {
                 step,
                 body,
             } => {
-                if can_rewrite(&init, &body) {
-                    let mut body = body;
-                    compound.statements.extend(init);
+                let mut body = body;
+                compound.statements.extend(init);
 
-                    step_before_continue(&mut body, &step);
-                    body.statements.extend(step);
-                    let condition =
-                        condition.unwrap_or_else(|| Expression::new(ExprKind::Int(1), span));
-                    compound
-                        .statements
-                        .push(Statement::new(StmtKind::While { condition, body }, span));
-                } else {
-                    compound.statements.push(Statement::new(
-                        StmtKind::For {
-                            init,
-                            condition,
-                            step,
-                            body,
-                        },
-                        span,
-                    ));
-                }
+                step_before_continue(&mut body, &step);
+                body.statements.extend(step);
+                let condition =
+                    condition.unwrap_or_else(|| Expression::new(ExprKind::Int(1), span));
+                compound
+                    .statements
+                    .push(Statement::new(StmtKind::While { condition, body }, span));
             }
             kind => compound.statements.push(Statement::new(kind, span)),
         }
@@ -101,35 +80,6 @@ fn rewrite_nested(statement: &mut Statement) {
         | StmtKind::For { body, .. } => rewrite_compound(body),
         _ => {}
     }
-}
-
-/// Whether the loop can be rewritten: nothing in `init` or the body is opaque.
-fn can_rewrite(init: &[Statement], body: &Compound) -> bool {
-    let init_is_readable = init
-        .iter()
-        .all(|statement| !matches!(statement.kind, StmtKind::Unsupported { .. }));
-    init_is_readable && !holds_unsupported(body)
-}
-
-pub(super) fn holds_unsupported(compound: &Compound) -> bool {
-    compound
-        .statements
-        .iter()
-        .any(|statement| match &statement.kind {
-            StmtKind::Unsupported { .. } => true,
-            StmtKind::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                holds_unsupported(then_branch)
-                    || else_branch.as_ref().is_some_and(holds_unsupported)
-            }
-            StmtKind::While { body, .. }
-            | StmtKind::DoWhile { body, .. }
-            | StmtKind::For { body, .. } => holds_unsupported(body),
-            _ => false,
-        })
 }
 
 /// Prefixes every `continue` that targets the loop whose body this is with a
@@ -164,12 +114,6 @@ mod tests {
 
     fn rewritten(src: &str) -> String {
         print(&for_to_while(lower(src))).expect("the corpus here is fully modelled")
-    }
-
-    fn unchanged(src: &str) {
-        let before = lower(src);
-        let after = for_to_while(before.clone());
-        assert_eq!(dump(&before), dump(&after), "{src}");
     }
 
     #[test]
@@ -285,14 +229,16 @@ mod tests {
         assert!(out.contains("while (n)"), "{out}");
     }
 
-    /// `switch` is `Unsupported` and swallows a `continue` aimed at this loop.
+    /// Accepted loss: the `continue` inside the opaque `switch` is invisible, so
+    /// it gets no `step`; the loop is still rewritten.
     #[test]
-    fn declines_when_the_body_hides_a_statement() {
-        unchanged("int f(int n) { for (; n; n--) { switch (n) { case 1: continue; } } return 0; }");
+    fn a_body_that_hides_a_statement_is_still_rewritten() {
+        let out = dump(&for_to_while(lower(
+            "int f(int n) { for (; n; n--) { switch (n) { case 1: continue; } } return 0; }",
+        )));
+        assert!(out.contains("While") && !out.contains("For"), "{out}");
     }
 
-    /// Redeclaring `i` is accepted: stage 3 binds names, so only the printed C
-    /// differs. Both loops are rewritten and neither is renamed.
     #[test]
     fn sibling_loops_that_reuse_a_name_are_both_rewritten_unrenamed() {
         let out = rewritten(

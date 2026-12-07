@@ -1,6 +1,5 @@
 //! `do { body } while (cond);` → `while (1) { body; if (cond == 0) { break; } }`.
 
-use super::for_to_while::holds_unsupported;
 use crate::cast::{
     BinOp, Compound, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit,
 };
@@ -27,14 +26,10 @@ use crate::span::Span;
 /// outside. That is accepted: stage 3 binds names, and renaming was dropped by
 /// the "meaning over soundness" decision in the plan.
 ///
-/// A loop is rewritten only when all of these hold, and is otherwise left as
-/// it was:
-///
-/// **1. The body holds no `Unsupported` statement.** It could hide a `continue`
-/// that targets this loop, which could not then be given its exit test.
-///
-/// **2. The condition holds no `Unsupported` expression.** A `continue` copies
-/// the condition, which would add an `Unsupported` node.
+/// Every `do`-`while` is rewritten, even when its body or condition holds an
+/// `Unsupported` node. A `continue` hidden in an unmodelled `switch` is
+/// discarded, so it misses its exit test; an opaque condition is copied along
+/// with each `continue`.
 ///
 /// Duplicating the condition is sound even when it has side effects (`while
 /// (g())`): each path still evaluates it exactly once.
@@ -67,16 +62,10 @@ fn rewrite_compound(compound: &mut Compound) {
         }
 
         if let StmtKind::DoWhile { body, condition } = &statement.kind {
-            if can_rewrite(body, condition) {
-                let span = statement.span;
-                statement.kind = rewritten(body.clone(), condition, span);
-            }
+            let span = statement.span;
+            statement.kind = rewritten(body.clone(), condition, span);
         }
     }
-}
-
-fn can_rewrite(body: &Compound, condition: &Expression) -> bool {
-    is_readable(condition) && !holds_unsupported(body)
 }
 
 fn rewritten(mut body: Compound, condition: &Expression, span: Span) -> StmtKind {
@@ -113,16 +102,6 @@ fn exit_test(condition: &Expression, span: Span) -> Statement {
     )
 }
 
-/// Whether `expression` holds no `Unsupported` node.
-fn is_readable(expression: &Expression) -> bool {
-    match &expression.kind {
-        ExprKind::Variable(_) | ExprKind::Int(_) | ExprKind::String(_) => true,
-        ExprKind::BinaryOp { lhs, rhs, .. } => is_readable(lhs) && is_readable(rhs),
-        ExprKind::Call { args, .. } => args.iter().all(is_readable),
-        ExprKind::Unsupported { .. } => false,
-    }
-}
-
 /// Prefixes every `continue` that targets the loop whose body this is with the
 /// exit test. Nested loops are not searched: a `continue` in one of them
 /// targets that loop.
@@ -157,10 +136,8 @@ mod tests {
         print(&do_while_to_while(lower(src))).expect("the corpus here is fully modelled")
     }
 
-    fn unchanged(src: &str) {
-        let before = lower(src);
-        let after = do_while_to_while(before.clone());
-        assert_eq!(dump(&before), dump(&after), "{src}");
+    fn rewritten_dump(src: &str) -> String {
+        dump(&do_while_to_while(lower(src)))
     }
 
     #[test]
@@ -243,14 +220,20 @@ mod tests {
         assert!(out.contains("(g(n) == 0)"), "{out}");
     }
 
+    /// Accepted loss: the `continue` inside the opaque `switch` is invisible, so
+    /// it gets no exit test; the loop is still rewritten.
     #[test]
-    fn declines_when_the_body_hides_a_statement() {
-        unchanged("int f(int n) { do { switch (n) { case 1: continue; } } while (n); return 0; }");
+    fn a_body_that_hides_a_statement_is_still_rewritten() {
+        let out = rewritten_dump(
+            "int f(int n) { do { switch (n) { case 1: continue; } } while (n); return 0; }",
+        );
+        assert!(out.contains("While") && !out.contains("DoWhile"), "{out}");
     }
 
     #[test]
-    fn declines_when_the_condition_hides_an_expression() {
-        unchanged("int f(int n) { do { n--; } while (n ? 1 : 0); return 0; }");
+    fn a_condition_that_hides_an_expression_is_still_rewritten() {
+        let out = rewritten_dump("int f(int n) { do { n--; } while (n ? 1 : 0); return 0; }");
+        assert!(out.contains("While") && !out.contains("DoWhile"), "{out}");
     }
 
     /// Capture is accepted: the body's `x` is left as written.
@@ -267,19 +250,6 @@ mod tests {
         assert!(!out.contains("do"), "{out}");
         assert!(
             out.contains("int t = g(n);") && out.contains("n = t;"),
-            "{out}"
-        );
-    }
-
-    #[test]
-    fn declining_an_inner_loop_does_not_stop_the_outer_one() {
-        let out = dump(&do_while_to_while(lower(
-            "int f(int n) { do { do { n--; } while (n ? 1 : 0); } while (n); return 0; }",
-        )));
-        assert_eq!(out.matches("DoWhile").count(), 1, "{out}");
-        assert_eq!(
-            out.matches("While").count() - out.matches("DoWhile").count(),
-            1,
             "{out}"
         );
     }

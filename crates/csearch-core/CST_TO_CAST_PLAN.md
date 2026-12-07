@@ -234,7 +234,7 @@ compiler sense. Under that rule, most of the complexity in `normalize/` is not
 the desugaring itself but clash avoidance and declining, and most of it can go.
 
 **Decided 2026-12-07: items 1, 2 and 3 accepted, and the visitor cleanup is to
-follow the removals. Item 1 is implemented; the rest is not.** Item 3 is accepted as
+follow the removals. Items 1 and 2 are implemented; the rest is not.** Item 3 is accepted as
 an experiment, not a conviction (see its watch-out).
 
 #### 1. Remove renaming entirely — done 2026-12-07
@@ -264,7 +264,7 @@ Removes:
   each declaration to the top, leave an assignment behind". The shadowing guard
   in `flatten_blocks` disappears with it.
 
-#### 2. Stop declining on `Unsupported` — recommended
+#### 2. Stop declining on `Unsupported` — done 2026-12-07
 
 `for_to_while` rules 1–2 and `do_while_to_while` rules 1–2 decline a loop whose
 body or clauses hold an `Unsupported` node. A declined loop stays a `For` or
