@@ -42,11 +42,11 @@ fn record_reads(
     order: &mut Order,
     line: StatementIndex,
     reads: Vec<Identifier>,
-    writers: &PerName<StatementIndex>,
+    last_defs: &PerName<StatementIndex>,
     readers: &mut PerName<Vec<StatementIndex>>,
 ) {
     for name in reads.iter() {
-        if let Some(&def) = writers.get(name) {
+        if let Some(&def) = last_defs.get(name) {
             // Read after Write
             order.edges.insert((def, line));
         }
@@ -58,7 +58,7 @@ fn record_writes(
     order: &mut Order,
     line: StatementIndex,
     writes: Vec<Identifier>,
-    writers: &mut PerName<StatementIndex>,
+    last_defs: &mut PerName<StatementIndex>,
     readers: &mut PerName<Vec<StatementIndex>>,
 ) {
     for name in writes.iter() {
@@ -67,12 +67,12 @@ fn record_writes(
             for &reader in ident_readers.iter().filter(|&reader| *reader != line) {
                 order.edges.insert((reader, line));
             }
-        } else if let Some(&def) = writers.get(name) {
+        } else if let Some(&def) = last_defs.get(name) {
             // Write after Write
             order.edges.insert((def, line));
         }
 
-        writers.insert(name.clone(), line);
+        last_defs.insert(name.clone(), line);
         readers.remove(name);
     }
 }
