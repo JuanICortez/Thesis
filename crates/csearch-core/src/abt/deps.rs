@@ -19,7 +19,7 @@ pub struct Order {
     pub edges: BTreeSet<(usize, usize)>,
 }
 
-/// The names `set` stands for: its own, or every name in scope and tracked
+/// The names `set` stands for: its own, plus every name in scope and tracked
 /// when it is unbounded.
 fn expand(
     set: &NameSet,
@@ -31,6 +31,7 @@ fn expand(
         let mut all: HashSet<Identifier> = declared.clone();
         all.extend(last_def.keys().cloned());
         all.extend(readers.keys().cloned());
+        all.extend(set.names().cloned());
         all.into_iter().collect()
     } else {
         set.names().cloned().collect()
@@ -322,5 +323,15 @@ mod tests {
         let deps = dependencies("int f(void) { }");
         assert_eq!(deps.order.len, 0);
         assert!(deps.children.is_empty());
+    }
+
+    /// `y` is never declared (a global), so only the summary's explicit names
+    /// can make the `if` read it; they must survive an unbounded set.
+    #[test]
+    fn explicit_names_survive_an_unbounded_set() {
+        assert_eq!(
+            edges("int f(int c) { if (c) { goto end; t = y; } y = 1; return 0; }"),
+            vec![(0, 1), (0, 2)]
+        );
     }
 }
