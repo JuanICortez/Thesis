@@ -434,6 +434,86 @@ are connected even though they share no operand. Output order is observable
 and must not be rewritten away. A compound containing a call writes `world`
 too, which falls out of the write-set walk below.
 
+### Reaching-defs: the dependency relation — design 2026-12-07, approved
+
+**Intent.** Stage 3 binds a body as a `PartialOrder` whose edges are the
+dependencies between its instructions. This analysis produces the *direct*
+edges. The transitive closure is a separate step on top of it. Plain CAst
+analysis, testable with no e-graph.
+
+**Edges mean any dependency**, not only read-after-write (decided by Juan,
+2026-12-07):
+
+- **read-after-write** — a read depends on the last write of that name;
+- **write-after-read** — a write depends on every read of the value it replaces;
+- **write-after-write** — a write depends on the last write, but only when no
+  read sits between the two (otherwise the two edges above already force it by
+  transitivity). The 2026-12-05 note had this backwards;
+- **effect** — every effectful statement depends on the previous one.
+
+`x = 1; y = x; x = 2;` therefore gives exactly `(0,1)` and `(1,2)`.
+
+**Summary per statement.** `reads`, `writes` (name sets, each with an
+`everything` flag) and `effect: bool`. It replaces the write-set walk: the
+existing `abt/write_set.rs` becomes this summary and its tests move with it.
+
+- A compound's summary is the union over everything inside it. Its `reads` also
+  include its `writes`, because a conditional write lets the old value flow
+  through, so the compound depends on the earlier def of anything it may write.
+- `Unsupported` reads and writes every name declared so far (parameters and
+  declarations before it), and is an effect. Nothing it hides may be missed:
+  a missing edge is a confidently wrong graph.
+- Effects: any call, any `Return`, any `Unsupported`, and any compound holding
+  one. This is the conservative call ordering, by Juan's decision.
+- `int x;` writes nothing and only declares `x`; `int x = e;` writes `x`.
+- A non-variable assignment target (`*p`, `a[i]`) writes everything, as before.
+
+**The sweep.** One forward pass per body, keeping `last_def[name]`,
+`readers[name]` (readers since that def) and `last_effect`. For statement `j`:
+
+1. each name in `reads`: edge `last_def → j`, if one exists;
+2. each name in `writes`: an edge from every reader of the current def to `j`,
+   or, if there are none, from `last_def`;
+3. if `effect`: edge `last_effect → j`;
+4. then record: `j` joins `readers` for what it reads; for what it writes it
+   becomes `last_def` and `readers` is cleared; if `effect`, it becomes
+   `last_effect`.
+
+Edges are deduplicated, run forward only (so acyclic), and never join a
+statement to itself. A name with no reaching def (a parameter, an
+uninitialized local) gets no edge.
+
+**Nesting.** Compounds are atomic in the outer order. Each `If` branch and each
+loop body is also swept on its own, giving a tree of orders that mirrors the
+nesting. There are no loop-carried edges: a read inside a body that no earlier
+body statement writes has no edge in that body's order. The enclosing order
+already links the whole loop to the def reaching it.
+
+**Goals.** Direct edges that match the examples above; `Unsupported` handled
+conservatively; deterministic output; O(n) per body.
+
+**Non-goals.** The transitive closure (next step); SSA, φ, a CFG, dominance;
+semantic reasoning about calls or aliasing; loop-carried dependencies.
+
+**Approaches.** (A) one forward sweep with last-def and readers maps — chosen.
+(B) compare every pair of statements and emit an edge on any conflict —
+rejected: it emits redundant edges such as `(0,2)` in the example, trimming
+them cannot use transitive reduction (lossy, see above), and it is O(n²)
+before the closure even runs.
+
+**Left to the builder.** Type names and module layout (`abt/summary.rs` and
+`abt/deps.rs` are suggestions); the exact shape of the nested tree of orders;
+whether a `for`'s `init` and `step` get orders of their own, or are summarized
+only. After `for_to_while` no `For` reaches stage 3, so the second is fine.
+
+**Tests.** The `x = 1; y = x; x = 2;` example; WAW with and without a reader
+between; two calls ordered and an unrelated write left unordered from them; a
+compound depending on the earlier def of a variable it may write
+(`x = 3; if (c) { x = 5; }`); `Unsupported` ordered against everything declared;
+a parameter read giving no edge; a `Return` ordered after a call; a loop body
+read resolving to no inner edge; all edges forward, no duplicates, no
+self-edges.
+
 ### What the encoding needs
 
 1. **Write-set summary per compound** — "which variables does this
@@ -511,15 +591,10 @@ too, which falls out of the write-set walk below.
 - **Provenance of an edge.** A compound is one node, so an edge points at a
   whole `if` and its span is a *range*, not a point. Decide how that surfaces
   in a search result before `abt.rs` is written.
-- **Anti-dependence edges — deferred 2026-12-05, deliberately.** The order
-  holds read-after-write edges and the effect-token chain, nothing else. In
-  `x = 1; y = x; x = 2;` the order is `{(0,1)}`, so `x = 2` is unordered against
-  `y = x`. Node identity is unaffected (element order and edges are both part of
-  it), but the slotted-egraphs matcher (`pomatch.rs`, `avail`) matches a query
-  against any topological linearization, so the query `x = 2; y = x` matches
-  this program although `y` receives 1 there. Fix when it matters: add a
-  write-after-read edge `(reader, later writer)`; write-after-write needs none
-  while no read sits between the two writes. Not verified by a test yet.
+- **Anti-dependence edges — decided 2026-12-07: emitted.** The 2026-12-05
+  deferral is superseded. In `x = 1; y = x; x = 2;` the order must hold
+  `(0,1)` and `(1,2)`, or the matcher accepts the query `x = 2; y = x`. See
+  "Reaching-defs: the dependency relation" above.
 
 **Evaluation byproduct:** counting `Unsupported` nodes plus stage-3 `Err`s
 across a real corpus gives "we fully lower N% of functions" — a real
