@@ -1,6 +1,7 @@
 //! `do { body } while (cond);` → `while (cond) { body }`.
 
-use crate::cast::{Compound, ItemKind, StmtKind, TranslationUnit};
+use super::walk::for_each_statement_mut;
+use crate::cast::{ItemKind, Statement, StmtKind, TranslationUnit};
 
 /// Rewrites `do`-`while` loops into `while` loops so stage 3 sees one loop form.
 ///
@@ -13,37 +14,18 @@ use crate::cast::{Compound, ItemKind, StmtKind, TranslationUnit};
 pub(super) fn do_while_to_while(mut unit: TranslationUnit) -> TranslationUnit {
     for item in &mut unit.items {
         if let ItemKind::Function(function) = &mut item.kind {
-            rewrite_compound(&mut function.body);
+            for_each_statement_mut(&mut function.body, &mut to_while);
         }
     }
     unit
 }
 
-fn rewrite_compound(compound: &mut Compound) {
-    for statement in &mut compound.statements {
-        match &mut statement.kind {
-            StmtKind::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                rewrite_compound(then_branch);
-                if let Some(else_branch) = else_branch {
-                    rewrite_compound(else_branch);
-                }
-            }
-            StmtKind::While { body, .. }
-            | StmtKind::DoWhile { body, .. }
-            | StmtKind::For { body, .. } => rewrite_compound(body),
-            _ => {}
-        }
-
-        if let StmtKind::DoWhile { body, condition } = &statement.kind {
-            statement.kind = StmtKind::While {
-                condition: condition.clone(),
-                body: body.clone(),
-            };
-        }
+fn to_while(statement: &mut Statement) {
+    if let StmtKind::DoWhile { body, condition } = &statement.kind {
+        statement.kind = StmtKind::While {
+            condition: condition.clone(),
+            body: body.clone(),
+        };
     }
 }
 

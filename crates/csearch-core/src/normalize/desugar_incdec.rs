@@ -1,7 +1,8 @@
 //! `i++` → `i = i + 1`.
 
 use super::desugar_compound_assign::is_duplicable_lvalue;
-use crate::cast::{Compound, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
+use super::walk::for_each_statement_mut;
+use crate::cast::{ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
 
 /// Rewrites an increment or decrement statement into a plain assignment.
 ///
@@ -17,39 +18,15 @@ use crate::cast::{Compound, ExprKind, Expression, ItemKind, Statement, StmtKind,
 pub(super) fn desugar_incdec(mut unit: TranslationUnit) -> TranslationUnit {
     for item in &mut unit.items {
         if let ItemKind::Function(function) = &mut item.kind {
-            desugar_in_compound(&mut function.body);
+            for_each_statement_mut(&mut function.body, &mut desugar_statement);
         }
     }
     unit
 }
 
-fn desugar_in_compound(compound: &mut Compound) {
-    for statement in &mut compound.statements {
-        desugar_in_statement(statement);
-    }
-}
-
-fn desugar_in_statement(statement: &mut Statement) {
+fn desugar_statement(statement: &mut Statement) {
     let span = statement.span;
     match &mut statement.kind {
-        StmtKind::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            desugar_in_compound(then_branch);
-            if let Some(else_branch) = else_branch {
-                desugar_in_compound(else_branch);
-            }
-        }
-        StmtKind::While { body, .. } | StmtKind::DoWhile { body, .. } => desugar_in_compound(body),
-        StmtKind::For {
-            init, step, body, ..
-        } => {
-            init.iter_mut().for_each(desugar_in_statement);
-            step.iter_mut().for_each(desugar_in_statement);
-            desugar_in_compound(body);
-        }
         StmtKind::IncDec { op, target } if is_duplicable_lvalue(target) => {
             // The synthesized `i + 1` and its `1` have no source text of their
             // own, so both take the range of the `i++` they came from.

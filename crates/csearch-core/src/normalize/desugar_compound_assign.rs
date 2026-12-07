@@ -1,6 +1,7 @@
 //! `a += b` → `a = a + b`.
 
-use crate::cast::{Compound, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
+use super::walk::for_each_statement_mut;
+use crate::cast::{ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
 use crate::span::Span;
 
 /// Rewrites compound assignment into plain assignment.
@@ -25,41 +26,16 @@ use crate::span::Span;
 pub(super) fn desugar_compound_assign(mut unit: TranslationUnit) -> TranslationUnit {
     for item in &mut unit.items {
         if let ItemKind::Function(function) = &mut item.kind {
-            desugar_in_compound(&mut function.body);
+            for_each_statement_mut(&mut function.body, &mut desugar_statement);
         }
     }
     unit
 }
 
-/// A compound assignment is a *statement*, never a sub-expression, so this walk
-/// only has to reach into the compounds an `if` or a `while` holds — there is
-/// no expression traversal to write.
-fn desugar_in_compound(compound: &mut Compound) {
-    for statement in &mut compound.statements {
-        desugar_in_statement(statement);
-    }
-}
-
-fn desugar_in_statement(statement: &mut Statement) {
+/// A compound assignment is a *statement*, never a sub-expression, so the
+/// statement walk reaches every one and there is no expression traversal to write.
+fn desugar_statement(statement: &mut Statement) {
     match &mut statement.kind {
-        StmtKind::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            desugar_in_compound(then_branch);
-            if let Some(else_branch) = else_branch {
-                desugar_in_compound(else_branch);
-            }
-        }
-        StmtKind::While { body, .. } | StmtKind::DoWhile { body, .. } => desugar_in_compound(body),
-        StmtKind::For {
-            init, step, body, ..
-        } => {
-            init.iter_mut().for_each(desugar_in_statement);
-            step.iter_mut().for_each(desugar_in_statement);
-            desugar_in_compound(body);
-        }
         StmtKind::CompoundAssign { lhs, .. } if is_duplicable_lvalue(lhs) => {
             // Taken by value to move `lhs` and `rhs` into the new node rather
             // than cloning both. The guard above already ran, so the `_` arm

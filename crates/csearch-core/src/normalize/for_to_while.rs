@@ -1,5 +1,6 @@
 //! `for (init; cond; step) body` → `init; while (cond) { body; step }`.
 
+use super::walk::flat_map_statements;
 use crate::cast::{Compound, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
 
 /// Rewrites `for` loops into `while` loops so stage 3 sees one loop form.
@@ -26,60 +27,33 @@ use crate::cast::{Compound, ExprKind, Expression, ItemKind, Statement, StmtKind,
 pub(super) fn for_to_while(mut unit: TranslationUnit) -> TranslationUnit {
     for item in &mut unit.items {
         if let ItemKind::Function(function) = &mut item.kind {
-            rewrite_compound(&mut function.body);
+            flat_map_statements(&mut function.body, &mut expand_for);
         }
     }
     unit
 }
 
-/// Rewrites the loops nested in each statement, then the statement itself. A
-/// rewritten `for` becomes several statements, so this builds a new list
-/// rather than editing in place.
-fn rewrite_compound(compound: &mut Compound) {
-    let statements = std::mem::take(&mut compound.statements);
-    for mut statement in statements {
-        rewrite_nested(&mut statement);
-        let span = statement.span;
-        match statement.kind {
-            StmtKind::For {
-                init,
-                condition,
-                step,
-                body,
-            } => {
-                let mut body = body;
-                compound.statements.extend(init);
+/// Turns a `for` into its `init` statements followed by a `while`; any other
+/// statement is returned as it was.
+fn expand_for(statement: Statement) -> Vec<Statement> {
+    let span = statement.span;
+    let StmtKind::For {
+        init,
+        condition,
+        step,
+        mut body,
+    } = statement.kind
+    else {
+        return vec![Statement::new(statement.kind, span)];
+    };
 
-                step_before_continue(&mut body, &step);
-                body.statements.extend(step);
-                let condition =
-                    condition.unwrap_or_else(|| Expression::new(ExprKind::Int(1), span));
-                compound
-                    .statements
-                    .push(Statement::new(StmtKind::While { condition, body }, span));
-            }
-            kind => compound.statements.push(Statement::new(kind, span)),
-        }
-    }
-}
+    step_before_continue(&mut body, &step);
+    body.statements.extend(step);
+    let condition = condition.unwrap_or_else(|| Expression::new(ExprKind::Int(1), span));
 
-fn rewrite_nested(statement: &mut Statement) {
-    match &mut statement.kind {
-        StmtKind::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            rewrite_compound(then_branch);
-            if let Some(else_branch) = else_branch {
-                rewrite_compound(else_branch);
-            }
-        }
-        StmtKind::While { body, .. }
-        | StmtKind::DoWhile { body, .. }
-        | StmtKind::For { body, .. } => rewrite_compound(body),
-        _ => {}
-    }
+    let mut out = init;
+    out.push(Statement::new(StmtKind::While { condition, body }, span));
+    out
 }
 
 /// Prefixes every `continue` that targets the loop whose body this is with a

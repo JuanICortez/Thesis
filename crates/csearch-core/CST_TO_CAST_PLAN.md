@@ -234,7 +234,7 @@ compiler sense. Under that rule, most of the complexity in `normalize/` is not
 the desugaring itself but clash avoidance and declining, and most of it can go.
 
 **Decided 2026-12-07: items 1, 2 and 3 accepted, and the visitor cleanup is to
-follow the removals. Items 1, 2 and 3 are implemented; the visitor is not.** Item 3 is accepted as
+follow the removals. All of it is implemented. `step_before_continue` and the write-set walk keep their own traversals on purpose.** Item 3 is accepted as
 an experiment, not a conviction (see its watch-out).
 
 #### 1. Remove renaming entirely — done 2026-12-07
@@ -298,7 +298,7 @@ to restore the `while (1) { B; if (c == 0) break; }` form from git history
 - **`is_duplicable_lvalue`** in `desugar_compound_assign`/`desugar_incdec`.
   One line, and every non-variable lvalue is still `Unsupported` today.
 
-#### Orthogonal cleanup — optional
+#### Orthogonal cleanup — done 2026-12-07 (`normalize/walk.rs`)
 
 About seven functions hand-roll the same recursion over `If`/`While`/
 `DoWhile`/`For` bodies (`rewrite_nested`, `holds_unsupported`,
