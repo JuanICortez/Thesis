@@ -434,7 +434,7 @@ are connected even though they share no operand. Output order is observable
 and must not be rewritten away. A compound containing a call writes `world`
 too, which falls out of the write-set walk below.
 
-### Reaching-defs: the dependency relation — design 2026-12-07, approved
+### Reaching-defs: the dependency relation — implemented 2026-12-07
 
 **Intent.** Stage 3 binds a body as a `PartialOrder` whose edges are the
 dependencies between its instructions. This analysis produces the *direct*
@@ -516,7 +516,8 @@ self-edges.
 
 ### What the encoding needs
 
-1. **Write-set summary per compound** — "which variables does this
+1. **Write-set summary per compound** — *done 2026-12-07 as a read/write/effect
+   summary, `abt/summary.rs`.* — "which variables does this
    `if`/`while` assign, anywhere inside". A recursive walk.
 
    **`Unsupported` must be treated as writing every variable in scope.**
@@ -525,13 +526,15 @@ self-edges.
    loudly absent one — the same failure mode as the `unwrap_or_default()`
    numeric bug fixed in step 2, two stages down.
 
-2. **Scope-aware reaching-def resolution** — a `last def of x` map
+2. **Scope-aware reaching-def resolution** — *done 2026-12-07, `abt/deps.rs`:
+   direct edges of every kind, one order per body. Superseded by the section
+   above.* — a `last def of x` map
    maintained during the walk; entering a compound retargets every variable
    in its write-set to the compound's own node. This is the whole of the
    "SSA" that is needed: Braun et al. with the φ step deleted. Its output is
    the *direct* dependency relation.
 
-3. **Transitive closure of that relation** — the step that produces the
+3. **Transitive closure of that relation** — *next.* — the step that produces the
    tuples actually uploaded, one per closure edge. A plain reachability
    computation over the DAG the previous step yields; because the body is
    already in post-order, one reverse sweep unioning each instruction's

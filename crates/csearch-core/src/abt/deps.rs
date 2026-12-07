@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::summary::{of_statement, NameSet};
-use crate::cast::{Identifier, Statement, StmtKind};
+use crate::cast::{Compound, Function, Identifier, Statement, StmtKind};
 
 type StatementIndex = usize;
 type PerName<T> = HashMap<Identifier, T>;
@@ -119,6 +119,53 @@ fn order_of(statements: &[Statement], declared: &HashSet<Identifier>) -> Order {
     order
 }
 
+/// The orders of a body and, recursively, of the bodies nested in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dependencies {
+    pub order: Order,
+    /// `children[i]` holds the analyses of statement `i`'s bodies: an `If`'s
+    /// branches, or a loop's body; empty for any other statement.
+    pub children: Vec<Vec<Dependencies>>,
+}
+
+/// The dependency orders of `function`'s body and every body nested in it.
+pub fn dependencies_of(function: &Function) -> Dependencies {
+    let declared = function.params.iter().cloned().collect();
+    analyze(&function.body.statements, declared)
+}
+
+fn analyze(statements: &[Statement], mut declared: HashSet<Identifier>) -> Dependencies {
+    let order = order_of(statements, &declared);
+    let mut children = Vec::with_capacity(statements.len());
+
+    for statement in statements {
+        let bodies: Vec<&Compound> = match &statement.kind {
+            StmtKind::If {
+                then_branch,
+                else_branch,
+                ..
+            } => std::iter::once(then_branch)
+                .chain(else_branch.as_ref())
+                .collect(),
+            StmtKind::While { body, .. }
+            | StmtKind::DoWhile { body, .. }
+            | StmtKind::For { body, .. } => vec![body],
+            _ => Vec::new(),
+        };
+        children.push(
+            bodies
+                .into_iter()
+                .map(|body| analyze(&body.statements, declared.clone()))
+                .collect(),
+        );
+
+        if let StmtKind::Declaration { name, .. } = &statement.kind {
+            declared.insert(name.clone());
+        }
+    }
+    Dependencies { order, children }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,5 +272,55 @@ mod tests {
             edges("int f(void) { goto end; g(); return 0; }"),
             vec![(0, 1), (1, 2)]
         );
+    }
+
+    fn dependencies(src: &str) -> Dependencies {
+        let unit = build_translation_unit(src);
+        let function = unit.functions().next().expect("a function");
+        dependencies_of(function)
+    }
+
+    fn edges_of(order: &Order) -> Vec<(usize, usize)> {
+        order.edges.iter().copied().collect()
+    }
+
+    #[test]
+    fn children_mirror_the_nesting() {
+        let deps = dependencies(
+            "int f(int c) { if (c) { c = 1; } else { c = 2; } while (c) { c = c - 1; } return c; }",
+        );
+        assert_eq!(deps.children.len(), 3);
+        assert_eq!(deps.children[0].len(), 2);
+        assert_eq!(deps.children[1].len(), 1);
+        assert_eq!(deps.children[2].len(), 0);
+    }
+
+    #[test]
+    fn a_body_read_with_no_earlier_body_write_has_no_inner_edge() {
+        let deps = dependencies("int f(int n, int s) { while (n) { s = s + n; } return s; }");
+        assert_eq!(edges_of(&deps.children[0][0].order), vec![]);
+        assert_eq!(edges_of(&deps.order), vec![(0, 1)]);
+    }
+
+    #[test]
+    fn inner_edges_use_the_bodys_own_indices() {
+        let deps = dependencies(
+            "int f(int x, int y, int c) { if (c) { x = 1; y = x; x = 2; } return y; }",
+        );
+        assert_eq!(edges_of(&deps.children[0][0].order), vec![(0, 1), (1, 2)]);
+    }
+
+    #[test]
+    fn declared_names_reach_a_nested_unsupported() {
+        let deps =
+            dependencies("int f(int c) { int x = 1; if (c) { goto end; x = 2; } return x; }");
+        assert_eq!(edges_of(&deps.children[1][0].order), vec![(0, 1)]);
+    }
+
+    #[test]
+    fn an_empty_function_has_an_empty_tree() {
+        let deps = dependencies("int f(void) { }");
+        assert_eq!(deps.order.len, 0);
+        assert!(deps.children.is_empty());
     }
 }
