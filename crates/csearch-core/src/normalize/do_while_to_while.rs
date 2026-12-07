@@ -1,38 +1,15 @@
-//! `do { body } while (cond);` → `while (1) { body; if (cond == 0) { break; } }`.
+//! `do { body } while (cond);` → `while (cond) { body }`.
 
-use crate::cast::{
-    BinOp, Compound, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit,
-};
-use crate::span::Span;
+use crate::cast::{Compound, ItemKind, StmtKind, TranslationUnit};
 
 /// Rewrites `do`-`while` loops into `while` loops so stage 3 sees one loop form.
 ///
-/// The test moves to the end of the body as an early exit. `cond == 0` is the
-/// negation of any scalar `cond`, so no `!` is needed; flipping `<` into `>=`
-/// instead would be wrong for a NaN. Duplicating the body (`B; while (c) { B }`)
-/// is not an option: it redeclares what `B` declares, and a `continue` or
-/// `break` in the first copy would have no loop to target.
-///
-/// **Soundness trap: `continue`.** In a real `do`-`while`, `continue` jumps to
-/// the condition; in the naive translation it jumps to the top of the loop and
-/// skips the exit test, the loop's only way out. `do { if (err) continue; ..
-/// } while (0);` would never terminate. Each `continue` that targets the loop
-/// therefore becomes `if (cond == 0) { break; } continue;`, so every path
-/// tests the condition exactly once. A `continue` inside a nested loop targets
-/// that loop and is left alone. `break` leaves the loop in both forms.
-///
-/// In C the condition cannot see the body's declarations, but after the rewrite
-/// it sits inside the body, where an `int x` captures the `x` it meant from
-/// outside. That is accepted: stage 3 binds names, and renaming was dropped by
-/// the "meaning over soundness" decision in the plan.
-///
-/// Every `do`-`while` is rewritten, even when its body or condition holds an
-/// `Unsupported` node. A `continue` hidden in an unmodelled `switch` is
-/// discarded, so it misses its exit test; an opaque condition is copied along
-/// with each `continue`.
-///
-/// Duplicating the condition is sound even when it has side effects (`while
-/// (g())`): each path still evaluates it exactly once.
+/// The body and the condition are kept as they are; only the guarantee that the
+/// body runs once before the first test is dropped. Stage 3 does not model
+/// iteration, so that is the one distinction lost, and a query written as a
+/// `do`-`while` normalizes the same way. `continue` and `break` keep their
+/// targets, which is why no exit test or flag is needed. See "meaning over
+/// soundness" in the plan, which records this as an experiment.
 pub(super) fn do_while_to_while(mut unit: TranslationUnit) -> TranslationUnit {
     for item in &mut unit.items {
         if let ItemKind::Function(function) = &mut item.kind {
@@ -62,67 +39,11 @@ fn rewrite_compound(compound: &mut Compound) {
         }
 
         if let StmtKind::DoWhile { body, condition } = &statement.kind {
-            let span = statement.span;
-            statement.kind = rewritten(body.clone(), condition, span);
+            statement.kind = StmtKind::While {
+                condition: condition.clone(),
+                body: body.clone(),
+            };
         }
-    }
-}
-
-fn rewritten(mut body: Compound, condition: &Expression, span: Span) -> StmtKind {
-    exit_before_continue(&mut body, condition, span);
-    body.statements.push(exit_test(condition, span));
-    StmtKind::While {
-        condition: Expression::new(ExprKind::Int(1), span),
-        body,
-    }
-}
-
-/// `if (condition == 0) { break; }`.
-fn exit_test(condition: &Expression, span: Span) -> Statement {
-    let zero = Expression::new(ExprKind::Int(0), condition.span);
-    let negated = Expression::new(
-        ExprKind::BinaryOp {
-            op: BinOp::Eq,
-            lhs: Box::new(condition.clone()),
-            rhs: Box::new(zero),
-        },
-        condition.span,
-    );
-    let leave = Compound {
-        statements: vec![Statement::new(StmtKind::Break, span)],
-        span,
-    };
-    Statement::new(
-        StmtKind::If {
-            condition: negated,
-            then_branch: leave,
-            else_branch: None,
-        },
-        span,
-    )
-}
-
-/// Prefixes every `continue` that targets the loop whose body this is with the
-/// exit test. Nested loops are not searched: a `continue` in one of them
-/// targets that loop.
-fn exit_before_continue(compound: &mut Compound, condition: &Expression, span: Span) {
-    let statements = std::mem::take(&mut compound.statements);
-    for mut statement in statements {
-        match &mut statement.kind {
-            StmtKind::Continue => compound.statements.push(exit_test(condition, span)),
-            StmtKind::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                exit_before_continue(then_branch, condition, span);
-                if let Some(else_branch) = else_branch {
-                    exit_before_continue(else_branch, condition, span);
-                }
-            }
-            _ => {}
-        }
-        compound.statements.push(statement);
     }
 }
 
@@ -136,71 +57,28 @@ mod tests {
         print(&do_while_to_while(lower(src))).expect("the corpus here is fully modelled")
     }
 
-    fn rewritten_dump(src: &str) -> String {
-        dump(&do_while_to_while(lower(src)))
-    }
-
     #[test]
-    fn the_test_moves_to_the_end_as_an_early_exit() {
+    fn a_do_while_becomes_a_while_with_the_same_body() {
         assert_eq!(
             rewritten("int f(int n) { do { n--; } while (n < 5); return n; }"),
             "int f(int n) {\n    \
-                 while (1) {\n        \
-                     n--;\n        \
-                     if (n < 5 == 0) {\n            \
-                         break;\n        \
-                     }\n    \
+                 while (n < 5) {\n        \
+                     n--;\n    \
                  }\n    \
                  return n;\n\
              }\n",
         );
     }
 
-    /// The trap: `continue` must still reach the condition.
+    /// `continue` and `break` keep their loop, so they are left untouched.
     #[test]
-    fn a_continue_gets_the_exit_test_before_it() {
-        assert_eq!(
-            rewritten("int f(int n) { do { if (n) { continue; } g(n); } while (0); return 0; }"),
-            "int f(int n) {\n    \
-                 while (1) {\n        \
-                     if (n) {\n            \
-                         if (0 == 0) {\n                \
-                             break;\n            \
-                         }\n            \
-                         continue;\n        \
-                     }\n        \
-                     g(n);\n        \
-                     if (0 == 0) {\n            \
-                         break;\n        \
-                     }\n    \
-                 }\n    \
-                 return 0;\n\
-             }\n",
-        );
-    }
-
-    #[test]
-    fn every_continue_is_covered_including_else_branches() {
+    fn continue_and_break_are_left_alone() {
         let out = rewritten(
-            "int f(int n) { do { if (n) { continue; } else { continue; } } while (n); return 0; }",
+            "int f(int n) { do { if (n) { continue; } else { break; } } while (n); return 0; }",
         );
-        assert_eq!(out.matches("continue;").count(), 2, "{out}");
-        assert_eq!(out.matches("break;").count(), 3, "{out}");
-    }
-
-    /// The `continue` targets the inner `while`, which re-tests its own
-    /// condition; the outer exit test must not be copied in front of it.
-    #[test]
-    fn a_continue_for_a_nested_loop_is_left_alone() {
-        let out = rewritten("int f(int n) { do { while (n) { continue; } } while (n); return 0; }");
-        assert_eq!(out.matches("break;").count(), 1, "{out}");
-    }
-
-    #[test]
-    fn a_break_does_not_block_the_rewrite() {
-        let out = rewritten("int f(int n) { do { if (n) { break; } } while (n); return 0; }");
         assert!(!out.contains("do"), "{out}");
-        assert_eq!(out.matches("break;").count(), 2, "{out}");
+        assert_eq!(out.matches("continue;").count(), 1, "{out}");
+        assert_eq!(out.matches("break;").count(), 1, "{out}");
     }
 
     #[test]
@@ -209,64 +87,30 @@ mod tests {
             "int f(int n) { if (n) { do { do { n--; } while (n); } while (n); } return 0; }",
         );
         assert!(!out.contains("do"), "{out}");
-        assert_eq!(out.matches("while (1)").count(), 2, "{out}");
+        assert_eq!(out.matches("while (n)").count(), 2, "{out}");
     }
 
-    /// Side effects in the condition are evaluated once per path, so a call
-    /// is no reason to decline.
     #[test]
-    fn a_condition_with_a_call_is_rewritten() {
+    fn a_condition_with_a_call_is_kept_whole() {
         let out = rewritten("int f(int n) { do { n--; } while (g(n)); return n; }");
-        assert!(out.contains("(g(n) == 0)"), "{out}");
+        assert!(out.contains("while (g(n))"), "{out}");
     }
 
-    /// Accepted loss: the `continue` inside the opaque `switch` is invisible, so
-    /// it gets no exit test; the loop is still rewritten.
+    /// Opaque parts are no obstacle: nothing is inspected or copied.
     #[test]
-    fn a_body_that_hides_a_statement_is_still_rewritten() {
-        let out = rewritten_dump(
-            "int f(int n) { do { switch (n) { case 1: continue; } } while (n); return 0; }",
-        );
+    fn a_loop_with_opaque_parts_is_still_rewritten() {
+        let out = dump(&do_while_to_while(lower(
+            "int f(int n) { do { switch (n) { case 1: continue; } } while (n ? 1 : 0); return 0; }",
+        )));
         assert!(out.contains("While") && !out.contains("DoWhile"), "{out}");
     }
 
     #[test]
-    fn a_condition_that_hides_an_expression_is_still_rewritten() {
-        let out = rewritten_dump("int f(int n) { do { n--; } while (n ? 1 : 0); return 0; }");
-        assert!(out.contains("While") && !out.contains("DoWhile"), "{out}");
-    }
-
-    /// Capture is accepted: the body's `x` is left as written.
-    #[test]
-    fn a_declaration_the_condition_reads_is_not_renamed() {
-        let out = rewritten("int f(int x) { do { int x = g(); h(x); } while (x); return 0; }");
-        assert!(!out.contains("do") && !out.contains("x_1"), "{out}");
-        assert!(out.contains("int x = g();"), "{out}");
-    }
-
-    #[test]
-    fn a_declaration_the_condition_does_not_read_is_left_alone() {
-        let out = rewritten("int f(int n) { do { int t = g(n); n = t; } while (n); return 0; }");
-        assert!(!out.contains("do"), "{out}");
-        assert!(
-            out.contains("int t = g(n);") && out.contains("n = t;"),
-            "{out}"
-        );
-    }
-
-    #[test]
-    fn the_synthesized_parts_span_the_loop_they_came_from() {
+    fn the_while_spans_the_loop_it_came_from() {
         let src = "int f(void) { do { } while (g()); }";
         let unit = do_while_to_while(lower(src));
         let function = unit.functions().next().expect("one function");
-        match &function.body.statements[0].kind {
-            StmtKind::While { condition, .. } => {
-                assert_eq!(
-                    &src[condition.span.start..condition.span.end],
-                    "do { } while (g());"
-                )
-            }
-            other => panic!("expected While, got {other:?}"),
-        }
+        let span = function.body.statements[0].span;
+        assert_eq!(&src[span.start..span.end], "do { } while (g());");
     }
 }

@@ -234,7 +234,7 @@ compiler sense. Under that rule, most of the complexity in `normalize/` is not
 the desugaring itself but clash avoidance and declining, and most of it can go.
 
 **Decided 2026-12-07: items 1, 2 and 3 accepted, and the visitor cleanup is to
-follow the removals. Items 1 and 2 are implemented; the rest is not.** Item 3 is accepted as
+follow the removals. Items 1, 2 and 3 are implemented; the visitor is not.** Item 3 is accepted as
 an experiment, not a conviction (see its watch-out).
 
 #### 1. Remove renaming entirely — done 2026-12-07
@@ -272,7 +272,7 @@ body or clauses hold an `Unsupported` node. A declined loop stays a `For` or
 protects. Rewriting anyway is wrong in exactly one case: a `continue` hidden in
 an unmodelled `switch` misses its copy of `step` (or of the exit test).
 
-#### 3. `do B while (c)` → `while (c) B` — accepted as an experiment
+#### 3. `do B while (c)` → `while (c) B` — done 2026-12-07, an experiment
 
 **Watch out:** the user is not fully convinced. It changes meaning (the body no
 longer runs at least once), and a query that hinges on a body executing before
