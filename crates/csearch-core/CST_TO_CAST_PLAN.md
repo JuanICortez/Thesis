@@ -535,8 +535,8 @@ construct that reaches stage 3. Each statement becomes one e-class, and the body
 | `If` | `If(cond, then, else)`; an absent `else` is an empty body, so the arity is fixed |
 | `While` | `While(cond, body)` |
 | bodies | `Body(MultiBind<PartialOrder>)`. The function binds every name (parameters and locals at any depth); a nested body is the same variant with no slots |
-| `Call` | `Call(String, Vec<AppliedId>)` — callee name, then the argument list (the fork's `LanguageChildren` covers `String` and `Vec<AppliedId>`) |
-| string literal | `Str(String)` |
+| `Call` | `Call(Symbol, Vec<AppliedId>)` — callee name, then the argument list (the fork's `LanguageChildren` covers `Symbol` and `Vec<AppliedId>`; it does *not* cover `String`) |
+| string literal | `Str(Symbol)` |
 
 **Not added.** `Unsupported`, `For`, `DoWhile`, `CompoundAssign` and `IncDec`
 (stage 3 returns `Err`, or normalization removed them); `Not`, `And`, `Or` (the

@@ -45,7 +45,7 @@
   - `Return(AppliedId) = "return"`, `ReturnVoid() = "return_void"`, `Break() = "break"`, `Continue() = "continue"`.
   - `If(AppliedId, AppliedId, AppliedId) = "if"`, `While(AppliedId, AppliedId) = "while"`.
   - `Body(MultiBind<PartialOrder>) = "body"`.
-  - `Call(String, Vec<AppliedId>) = "call"`, `Str(String) = "str"`.
+  - `Call(Symbol, Vec<AppliedId>) = "call"`, `Str(Symbol) = "str"` (`Symbol` is the fork's interned `GlobalSymbol`; `String` does not implement `LanguageChildren`).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -53,8 +53,9 @@ In a `#[cfg(test)] mod tests` in `lang.rs`, with a helper `placeholder() -> Appl
 - `comparison_nodes_take_two_children`: `Lt, Gt, Le, Ge, Ne` each have 2.
 - `statement_and_compound_arities`: `Assign` 2, `Declare` 1, `Return` 1, `If` 3, `While` 2.
 - `leaf_statements_have_no_children`: `ReturnVoid()`, `Break()`, `Continue()` have 0.
-- `call_children_are_its_arguments`: `Call("g".into(), vec![placeholder(); 3])` has 3; `Call("g".into(), vec![])` has 0; `Call("g", ..) != Call("h", ..)` with equal arguments.
+- `call_children_are_its_arguments`: `Call(Symbol::from("g"), vec![placeholder(); 3])` has 3; `Call(Symbol::from("g"), vec![])` has 0; `Call("g", ..) != Call("h", ..)` with equal arguments.
 - `body_children_are_the_orders_elements`: `Body(MultiBind { slots: vec![], elem: PartialOrder::new(vec![placeholder(); 3], vec![(0, 1)]) })` has 3.
+- `leaf_statements_round_trip_through_syntax`: `RecExpr::<CSubset>::parse("(break)")`, `"(continue)"` and `"(return_void)"` parse, and printing then parsing again gives the same text. This verifies that zero-field tuple variants work in the macro.
 - `const_folding_ignores_the_new_nodes`: add `Lt` over `Num(1)`, `Num(2)` to an `EGraph<CSubset, CAnalysis>` via `add_expr`; its `analysis_data(..).0` is `None`.
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -64,7 +65,7 @@ Expected: compile errors (variants missing).
 
 - [ ] **Step 3: Add the variants to `CSubset`**
 
-Add them to the existing `define_language!` invocation. If the macro rejects a zero-field tuple variant, stop and rule on the smallest alternative (a constant payload such as `Break(u8)`), ledger it, and adjust the tests.
+Add them to the existing `define_language!` invocation. If the macro rejects a zero-field tuple variant, rule on the smallest alternative (a constant payload such as `Break(u8)`, or extending the macro) and ledger it. Do not extend the macro for unit variants, which were judged not worth it.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -94,7 +95,7 @@ git commit -m "Grew CSubset with statement, compound, call and comparison nodes"
   - `type Lowered = (RecExpr<CSubset>, SpanTree)`.
   - `pub(super) fn lower_expression(expression: &Expression, names: &mut Names) -> Result<Lowered, UnsupportedError>`.
 
-Mapping: `Variable` → `Var(slot)`; `Int(n)` → `Num(n)`; `String(s)` → `Str(s)`; `BinaryOp` → the node of the same name (`Add Sub Mul Div Eq Lt Gt Le Ge Ne`) with the two operands as children; `Call` → `Call(callee name, placeholders)` with one child per argument, in order; `Unsupported { kind }` → `Err` carrying that kind and the expression's span. A node's `SpanTree` is `SpanTree::node(span, child trees)` in child order; a leaf is `SpanTree::leaf(span)`. Children in a `RecExpr` replace the node's `AppliedId` placeholders in order.
+Mapping: `Variable` → `Var(slot)`; `Int(n)` → `Num(n)`; `String(s)` → `Str(Symbol::from(s))`; `BinaryOp` → the node of the same name (`Add Sub Mul Div Eq Lt Gt Le Ge Ne`) with the two operands as children; `Call` → `Call(Symbol::from(callee name), placeholders)` with one child per argument, in order; `Unsupported { kind }` → `Err` carrying that kind and the expression's span. A node's `SpanTree` is `SpanTree::node(span, child trees)` in child order; a leaf is `SpanTree::leaf(span)`. Children in a `RecExpr` replace the node's `AppliedId` placeholders in order.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -102,8 +103,8 @@ In `lower.rs`'s test module, with a helper `expression(src: &str) -> Expression`
 - `the_same_name_is_one_slot_and_different_names_differ`: lowering `x + x` gives two `Var` children with equal slots; `x + y` gives different ones.
 - `a_binary_op_has_its_operands_as_children`: `x + 1` is `Add` with children `[Var, Num(1)]`.
 - `every_operator_maps_to_its_node`: `x + y`, `-`, `*`, `/`, `==`, `<`, `>`, `<=`, `>=`, `!=` map to `Add Sub Mul Div Eq Lt Gt Le Ge Ne` (use `matches!`).
-- `a_call_keeps_its_callee_and_argument_order`: `g(x, 1)` is `Call("g", _)` with children `[Var, Num(1)]`.
-- `a_string_literal_is_a_str_node`: `"hi"` lowers to `Str("hi")` (check the exact payload against what stage 1 stores).
+- `a_call_keeps_its_callee_and_argument_order`: `g(x, 1)` is `Call(g, _)` with children `[Var, Num(1)]`.
+- `a_string_literal_is_a_str_node`: `"hi"` lowers to `Str(Symbol::from(..))` of the payload stage 1 stores (check whether it includes the quotes).
 - `an_unsupported_expression_is_an_error_with_its_kind_and_span`: `x ? 1 : 0` returns `Err` whose `span` equals the expression's span and whose `kind` is non-empty.
 - `the_span_tree_mirrors_the_expression`: for `g(x + 1, y)`, the `SpanTree` and the `RecExpr` have the same child count at every node, and the root span is the expression's.
 
