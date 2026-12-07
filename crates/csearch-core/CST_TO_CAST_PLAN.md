@@ -226,17 +226,18 @@ the subset stage 3 accepts; stage 3 is where equivalent forms are explored.
 Scope-sensitive moves such as `hoist_declarations` stay algorithmic — they are
 the kind of rewrite an e-graph handles worst.
 
-### Proposal: meaning over soundness — drafted 2026-12-05, pending decision
+### Decision: meaning over soundness — drafted 2026-12-05, accepted 2026-12-07
 
 **Premise.** csearch is not a compiler. A stage-2 pass only has to keep the
 program's *meaning* as far as search is concerned, not be sound in the
 compiler sense. Under that rule, most of the complexity in `normalize/` is not
 the desugaring itself but clash avoidance and declining, and most of it can go.
 
-Nothing below is implemented. Each item is independent and can be accepted or
-rejected on its own.
+**Decided 2026-12-07: items 1, 2 and 3 accepted, and the visitor cleanup is to
+follow the removals. Item 1 is implemented; the rest is not.** Item 3 is accepted as
+an experiment, not a conviction (see its watch-out).
 
-#### 1. Remove renaming entirely — recommended
+#### 1. Remove renaming entirely — done 2026-12-07
 
 The "Corollary for renaming" above already says the renames exist only because
 the CAst has no scopes, and that `MultiBind` makes names irrelevant in stage 3.
@@ -271,7 +272,15 @@ body or clauses hold an `Unsupported` node. A declined loop stays a `For` or
 protects. Rewriting anyway is wrong in exactly one case: a `continue` hidden in
 an unmodelled `switch` misses its copy of `step` (or of the exit test).
 
-#### 3. `do B while (c)` → `while (c) B` — needs a decision
+#### 3. `do B while (c)` → `while (c) B` — accepted as an experiment
+
+**Watch out:** the user is not fully convinced. It changes meaning (the body no
+longer runs at least once), and a query that hinges on a body executing before
+its first test will not distinguish `do` from `while`. Revisit if a search misses
+or over-matches on a do-while idiom (e.g. `do { .. } while (0)`), and be ready
+to restore the `while (1) { B; if (c == 0) break; }` form from git history
+(`c96d0ec`).
+
 
 - **Gain:** the `continue` trap and the capture trap both vanish, because the
   condition stays outside the body. The pass shrinks to ~15 lines. The output

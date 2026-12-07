@@ -20,19 +20,12 @@ use crate::cast::TranslationUnit;
 /// all, and it is why the CAst keeps `Declaration { value: Option<_> }` rather
 /// than a separate `DeclareUninit`.
 ///
-/// **Soundness trap 1: collisions.** Two sibling blocks may each declare `x`,
-/// and an inner block may shadow an outer `x`. Hoisting both to one scope
-/// merges distinct variables. The fix is α-renaming — rename one of them and
-/// every reference that resolves to it — which needs a scope-resolved walk, not
-/// a name-substitution over the whole body. Renaming to a *fresh* name has a
-/// sharp edge of its own: a generated name must not collide with anything, and
-/// this pass cannot see everything. Globals and `typedef`s are
-/// `ItemKind::Unsupported`, so their names are invisible here, and a name
-/// declared inside an `Unsupported` statement is invisible too. A fresh-name
-/// supply therefore cannot be "any name not already in the tree"; it has to be
-/// a reserved shape no C source in the corpus can produce.
+/// **Collisions are accepted.** Two sibling blocks may each declare `x`, and an
+/// inner block may shadow an outer `x`; hoisting both merges them into one
+/// declaration. Stage 3 binds names, so the merged form is searched the same
+/// way, and no renaming is attempted (see "meaning over soundness" in the plan).
 ///
-/// **Soundness trap 2: uninitialized declarations inside loops.** A
+/// **Soundness trap: uninitialized declarations inside loops.** A
 /// declaration with an initializer is fine to hoist even out of a loop body —
 /// the assignment left behind re-runs each iteration, which is exactly what C
 /// does when it creates a fresh object per iteration. `int x;` with no

@@ -1,12 +1,8 @@
 //! `do { body } while (cond);` → `while (1) { body; if (cond == 0) { break; } }`.
 
-use std::collections::HashSet;
-
 use super::for_to_while::holds_unsupported;
-use super::rename::{fresh_name, is_readable, names_in, rename_statements};
 use crate::cast::{
-    BinOp, Compound, ExprKind, Expression, Identifier, ItemKind, Statement, StmtKind,
-    TranslationUnit,
+    BinOp, Compound, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit,
 };
 use crate::span::Span;
 
@@ -26,15 +22,10 @@ use crate::span::Span;
 /// tests the condition exactly once. A `continue` inside a nested loop targets
 /// that loop and is left alone. `break` leaves the loop in both forms.
 ///
-/// **Soundness trap: capture.** In C the condition cannot see the body's
-/// declarations, but after the rewrite it sits inside the body, where an
-/// `int x` would capture the `x` it meant from outside. A declaration of a name
-/// the condition reads is therefore renamed to a fresh `x_1`, `x_2`, … (see
-/// [`super::rename`]). Only the declaration's own scope is renamed — it and
-/// every statement after it in its block — because an earlier `g(x)` in the
-/// body still means the outer `x`. Only blocks that hold an exit test are
-/// searched: the body itself, and the branches of an `if` that hold a
-/// `continue`.
+/// In C the condition cannot see the body's declarations, but after the rewrite
+/// it sits inside the body, where an `int x` captures the `x` it meant from
+/// outside. That is accepted: stage 3 binds names, and renaming was dropped by
+/// the "meaning over soundness" decision in the plan.
 ///
 /// A loop is rewritten only when all of these hold, and is otherwise left as
 /// it was:
@@ -45,35 +36,18 @@ use crate::span::Span;
 /// **2. The condition holds no `Unsupported` expression.** A `continue` copies
 /// the condition, which would add an `Unsupported` node.
 ///
-/// **3. Any rename that is needed can be done.** It cannot when the function
-/// holds an `Unsupported` node anywhere: it could mention the fresh name, which
-/// [`fresh_name`] only checks against the modelled tree.
-///
 /// Duplicating the condition is sound even when it has side effects (`while
 /// (g())`): each path still evaluates it exactly once.
 pub(super) fn do_while_to_while(mut unit: TranslationUnit) -> TranslationUnit {
     for item in &mut unit.items {
         if let ItemKind::Function(function) = &mut item.kind {
-            let mut names = Names {
-                taken: names_in(function),
-                can_rename: is_readable(&function.body.statements),
-            };
-            rewrite_compound(&mut function.body, &mut names);
+            rewrite_compound(&mut function.body);
         }
     }
     unit
 }
 
-/// What the loops of one function need to know about its names.
-struct Names {
-    /// Every name in use, including the fresh ones already handed out.
-    taken: HashSet<Identifier>,
-    /// Whether the whole function is readable, so a fresh name cannot collide
-    /// with one hidden in an `Unsupported` node.
-    can_rename: bool,
-}
-
-fn rewrite_compound(compound: &mut Compound, names: &mut Names) {
+fn rewrite_compound(compound: &mut Compound) {
     for statement in &mut compound.statements {
         match &mut statement.kind {
             StmtKind::If {
@@ -81,108 +55,28 @@ fn rewrite_compound(compound: &mut Compound, names: &mut Names) {
                 else_branch,
                 ..
             } => {
-                rewrite_compound(then_branch, names);
+                rewrite_compound(then_branch);
                 if let Some(else_branch) = else_branch {
-                    rewrite_compound(else_branch, names);
+                    rewrite_compound(else_branch);
                 }
             }
             StmtKind::While { body, .. }
             | StmtKind::DoWhile { body, .. }
-            | StmtKind::For { body, .. } => rewrite_compound(body, names),
+            | StmtKind::For { body, .. } => rewrite_compound(body),
             _ => {}
         }
 
         if let StmtKind::DoWhile { body, condition } = &statement.kind {
-            if let Some(body) = prepare(body, condition, names) {
+            if can_rewrite(body, condition) {
                 let span = statement.span;
-                statement.kind = rewritten(body, condition, span);
+                statement.kind = rewritten(body.clone(), condition, span);
             }
         }
     }
 }
 
-/// The body with every capturing declaration renamed, or `None` if the loop
-/// must stay a `do`-`while`. Only commits to `names` when it succeeds.
-fn prepare(body: &Compound, condition: &Expression, names: &mut Names) -> Option<Compound> {
-    let mut read = HashSet::new();
-    if !variables_in(condition, &mut read) || holds_unsupported(body) {
-        return None;
-    }
-
-    let mut taken = names.taken.clone();
-    let body = avoid_capture(body, &read, &mut taken, names.can_rename)?;
-    names.taken = taken;
-    Some(body)
-}
-
-/// Renames, in every block that holds an exit test, each declaration of a name
-/// in `read` to a fresh one, throughout that declaration's scope.
-fn avoid_capture(
-    compound: &Compound,
-    read: &HashSet<Identifier>,
-    taken: &mut HashSet<Identifier>,
-    can_rename: bool,
-) -> Option<Compound> {
-    let mut statements = compound.statements.clone();
-    for index in 0..statements.len() {
-        match &statements[index].kind {
-            StmtKind::Declaration { name, .. } if read.contains(name) => {
-                if !can_rename {
-                    return None;
-                }
-                let name = name.clone();
-                let fresh = fresh_name(&name, taken);
-                taken.insert(fresh.clone());
-                let renamed = rename_statements(&statements[index..], &name, &fresh)?;
-                statements.splice(index.., renamed);
-            }
-            StmtKind::If {
-                condition,
-                then_branch,
-                else_branch,
-            } => {
-                let mut branch = |branch: &Compound| {
-                    if holds_continue(branch) {
-                        avoid_capture(branch, read, taken, can_rename)
-                    } else {
-                        Some(branch.clone())
-                    }
-                };
-                let then_branch = branch(then_branch)?;
-                let else_branch = match else_branch {
-                    Some(else_branch) => Some(branch(else_branch)?),
-                    None => None,
-                };
-                statements[index].kind = StmtKind::If {
-                    condition: condition.clone(),
-                    then_branch,
-                    else_branch,
-                };
-            }
-            _ => {}
-        }
-    }
-    Some(Compound {
-        statements,
-        span: compound.span,
-    })
-}
-
-/// Whether `compound` holds a `continue` that targets the loop around it.
-/// Nested loops are not searched.
-fn holds_continue(compound: &Compound) -> bool {
-    compound
-        .statements
-        .iter()
-        .any(|statement| match &statement.kind {
-            StmtKind::Continue => true,
-            StmtKind::If {
-                then_branch,
-                else_branch,
-                ..
-            } => holds_continue(then_branch) || else_branch.as_ref().is_some_and(holds_continue),
-            _ => false,
-        })
+fn can_rewrite(body: &Compound, condition: &Expression) -> bool {
+    is_readable(condition) && !holds_unsupported(body)
 }
 
 fn rewritten(mut body: Compound, condition: &Expression, span: Span) -> StmtKind {
@@ -219,17 +113,12 @@ fn exit_test(condition: &Expression, span: Span) -> Statement {
     )
 }
 
-/// Collects the variables `expression` reads into `read`; `false` if it holds
-/// an `Unsupported` node.
-fn variables_in(expression: &Expression, read: &mut HashSet<Identifier>) -> bool {
+/// Whether `expression` holds no `Unsupported` node.
+fn is_readable(expression: &Expression) -> bool {
     match &expression.kind {
-        ExprKind::Variable(name) => {
-            read.insert(name.clone());
-            true
-        }
-        ExprKind::Int(_) | ExprKind::String(_) => true,
-        ExprKind::BinaryOp { lhs, rhs, .. } => variables_in(lhs, read) && variables_in(rhs, read),
-        ExprKind::Call { args, .. } => args.iter().all(|arg| variables_in(arg, read)),
+        ExprKind::Variable(_) | ExprKind::Int(_) | ExprKind::String(_) => true,
+        ExprKind::BinaryOp { lhs, rhs, .. } => is_readable(lhs) && is_readable(rhs),
+        ExprKind::Call { args, .. } => args.iter().all(is_readable),
         ExprKind::Unsupported { .. } => false,
     }
 }
@@ -364,84 +253,12 @@ mod tests {
         unchanged("int f(int n) { do { n--; } while (n ? 1 : 0); return 0; }");
     }
 
-    /// `x` in the condition is the outer one; inside the body it would be the
-    /// inner one.
+    /// Capture is accepted: the body's `x` is left as written.
     #[test]
-    fn a_declaration_the_condition_reads_is_renamed() {
-        assert_eq!(
-            rewritten("int f(int x) { do { int x = g(); h(x); } while (x); return 0; }"),
-            "int f(int x) {\n    \
-                 while (1) {\n        \
-                     int x_1 = g();\n        \
-                     h(x_1);\n        \
-                     if (x == 0) {\n            \
-                         break;\n        \
-                     }\n    \
-                 }\n    \
-                 return 0;\n\
-             }\n",
-        );
-    }
-
-    /// The inner `x` is only in scope from its declaration on; an earlier
-    /// `g(x)` still means the outer one.
-    #[test]
-    fn only_the_declarations_own_scope_is_renamed() {
-        let out = rewritten("int f(int x) { do { g(x); int x = 1; h(x); } while (x); return 0; }");
-        assert!(out.contains("g(x);"), "{out}");
-        assert!(
-            out.contains("int x_1 = 1;") && out.contains("h(x_1);"),
-            "{out}"
-        );
-    }
-
-    /// The exit test copied in front of the `continue` sits inside the `if`,
-    /// where the inner `x` is visible.
-    #[test]
-    fn a_declaration_around_a_continue_is_renamed() {
-        let out = rewritten(
-            "int f(int x, int a) { do { if (a) { int x = 1; if (x) { continue; } } } while (x); return 0; }",
-        );
-        assert!(
-            out.contains("int x_1 = 1;") && out.contains("if (x_1) {"),
-            "{out}"
-        );
-        assert_eq!(out.matches("if (x == 0)").count(), 2, "{out}");
-    }
-
-    /// No exit test lands in that branch, so there is nothing to capture.
-    #[test]
-    fn a_declaration_in_a_branch_without_a_continue_is_left_alone() {
-        let out = rewritten("int f(int x) { do { if (x) { int x = g(); } } while (x); return 0; }");
+    fn a_declaration_the_condition_reads_is_not_renamed() {
+        let out = rewritten("int f(int x) { do { int x = g(); h(x); } while (x); return 0; }");
+        assert!(!out.contains("do") && !out.contains("x_1"), "{out}");
         assert!(out.contains("int x = g();"), "{out}");
-    }
-
-    #[test]
-    fn declines_a_rename_when_the_function_hides_a_statement() {
-        unchanged(
-            "int f(int x) { switch (x) { case 1: g(x_1); } do { int x = g(); } while (x); return 0; }",
-        );
-    }
-
-    #[test]
-    fn a_fresh_name_avoids_every_name_in_use() {
-        let out = rewritten(
-            "int f(int x, int x_1) { do { int x = g(); h(x); } while (x < x_1); return 0; }",
-        );
-        assert!(out.contains("int x_2 = g();"), "{out}");
-    }
-
-    /// Two loops renaming the same name must not both be handed `x_1`: after
-    /// the rewrite they share a block.
-    #[test]
-    fn fresh_names_are_not_reused_between_loops() {
-        let out = rewritten(
-            "int f(int x) { do { int x = g(); } while (x); do { int x = h(); } while (x); return 0; }",
-        );
-        assert!(
-            out.contains("int x_1 = g();") && out.contains("int x_2 = h();"),
-            "{out}"
-        );
     }
 
     #[test]

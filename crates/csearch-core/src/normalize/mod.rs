@@ -34,7 +34,6 @@ mod do_while_to_while;
 mod flatten_blocks;
 mod for_to_while;
 mod hoist_declarations;
-mod rename;
 
 #[cfg(test)]
 mod testing;
