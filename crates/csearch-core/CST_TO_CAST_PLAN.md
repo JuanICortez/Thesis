@@ -492,7 +492,7 @@ already links the whole loop to the def reaching it.
 **Goals.** Direct edges that match the examples above; `Unsupported` handled
 conservatively; deterministic output; O(n) per body.
 
-**Non-goals.** The transitive closure (next step); SSA, φ, a CFG, dominance;
+**Non-goals.** The transitive closure (the fork's `PartialOrder` computes it); SSA, φ, a CFG, dominance;
 semantic reasoning about calls or aliasing; loop-carried dependencies.
 
 **Approaches.** (A) one forward sweep with last-def and readers maps — chosen.
@@ -534,7 +534,9 @@ self-edges.
    "SSA" that is needed: Braun et al. with the φ step deleted. Its output is
    the *direct* dependency relation.
 
-3. **Transitive closure of that relation** — *next.* — the step that produces the
+3. **Transitive closure of that relation** — *not needed, 2026-12-07:
+   the fork's `PartialOrder::new(elements, edges)` computes it from the direct
+   edges (and rejects cycles). Pass `Order.edges` in as they are.* Old text: the step that produces the
    tuples actually uploaded, one per closure edge. A plain reachability
    computation over the DAG the previous step yields; because the body is
    already in post-order, one reverse sweep unioning each instruction's
