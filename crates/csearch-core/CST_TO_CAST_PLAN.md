@@ -428,7 +428,8 @@ entirely on the rules.** A rule hoisting an instruction out of a loop cannot
 be justified from the dependency structure, because the structure does not
 model iteration.
 
-**Conservative ordering for calls.** Every call reads and writes an implicit
+**Conservative ordering for calls.** *(2026-12-07: carried by the order's effect
+edges, not a `world` variable — see "CSubset growth" below.)* Every call reads and writes an implicit
 *world* variable, so calls chain unconditionally: `print("a"); print("b")`
 are connected even though they share no operand. Output order is observable
 and must not be rewritten away. A compound containing a call writes `world`
@@ -514,6 +515,47 @@ a parameter read giving no edge; a `Return` ordered after a call; a loop body
 read resolving to no inner edge; all edges forward, no duplicates, no
 self-edges.
 
+### CSubset growth — design 2026-12-07, approved
+
+**Intent.** `CSubset` today holds only expressions (`Var`, `Num`, `Add`, `Sub`,
+`Mul`, `Div`, `Eq`). Lowering a normalized body needs a node for every
+construct that reaches stage 3. Each statement becomes one e-class, and the body's
+`PartialOrder` elements are those classes.
+
+**New nodes** (all decided with Juan, 2026-12-07):
+
+| CAst | Node |
+|---|---|
+| `<` `>` `<=` `>=` `!=` | `Lt`, `Gt`, `Le`, `Ge`, `Ne` — 1:1 with `BinOp`; equivalences such as `gt(a,b) ≡ lt(b,a)` are stage-3 rules |
+| `Assign`; `Declaration` with an initializer | `Assign(var, rhs)` — one node, so `int x = 1;` matches `x = 1;` |
+| `Declaration` without one | `Declare(var)` |
+| `ExprStmt` | no node — the expression's own class is the element |
+| `Return` | `Return(e)`, `ReturnVoid` |
+| `Break`, `Continue` | leaf nodes |
+| `If` | `If(cond, then, else)`; an absent `else` is an empty body, so the arity is fixed |
+| `While` | `While(cond, body)` |
+| bodies | `Body(MultiBind<PartialOrder>)`. The function binds every name (parameters and locals at any depth); a nested body is the same variant with no slots |
+| `Call` | `Call(String, Vec<AppliedId>)` — callee name, then the argument list (the fork's `LanguageChildren` covers `String` and `Vec<AppliedId>`) |
+| string literal | `Str(String)` |
+
+**Not added.** `Unsupported`, `For`, `DoWhile`, `CompoundAssign` and `IncDec`
+(stage 3 returns `Err`, or normalization removed them); `Not`, `And`, `Or` (the
+CAst has none).
+
+**`world` is dropped** (decided 2026-12-07). The effect chain is carried by the
+order's edges, so a `world` slot would only add an operand to every `Call`.
+**Known loss:** two calls in one expression, `g(x) + g(x)`, hash-cons to a
+single `Call` class, so the graph says one evaluation where C does two. Accepted
+under "meaning over soundness"; revisit if a search needs the distinction, and
+thread a `world` slot through calls if so.
+
+**Open, separate.** A store through a pointer is not an effect today (see the
+reaching-defs rulings), so it is not ordered against an unrelated call.
+
+**Left to the builder.** `define_language!` spellings and the exact binding of
+each name to its slot; `CAnalysis` needs no change, its default arm covers the
+new variants.
+
 ### What the encoding needs
 
 1. **Write-set summary per compound** — *done 2026-12-07 as a read/write/effect
@@ -549,8 +591,7 @@ self-edges.
    variadic is needed for the *body vector*, whose length is now O(closure)
    rather than O(statements) — not for a tuple's dependency component.
 
-5. **`CSubset` growth** — the compound-statement nodes, the call node,
-   `world`.
+5. **`CSubset` growth** — see the design section above (no `world`).
 
 ### Not needed — recorded so they do not get reintroduced
 
