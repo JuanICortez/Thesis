@@ -1,5 +1,8 @@
 // CSubset language definition (define_language!)
-use slotted_egraphs::{define_language, AppliedId, Language, LanguageChildren, Slot, SyntaxElem};
+use slotted_egraphs::{
+    define_language, AppliedId, Language, LanguageChildren, MultiBind, PartialOrder, Slot,
+    SyntaxElem, Symbol,
+};
 
 define_language!(
     pub enum CSubset {
@@ -12,5 +15,116 @@ define_language!(
         Div(AppliedId, AppliedId) = "div",
 
         Eq(AppliedId, AppliedId) = "eq",
+        Lt(AppliedId, AppliedId) = "lt",
+        Gt(AppliedId, AppliedId) = "gt",
+        Le(AppliedId, AppliedId) = "le",
+        Ge(AppliedId, AppliedId) = "ge",
+        Ne(AppliedId, AppliedId) = "ne",
+
+        Assign(AppliedId, AppliedId) = "assign",
+        Declare(AppliedId) = "declare",
+        Return(AppliedId) = "return",
+        ReturnVoid() = "return_void",
+        Break() = "break",
+        Continue() = "continue",
+
+        If(AppliedId, AppliedId, AppliedId) = "if",
+        While(AppliedId, AppliedId) = "while",
+        Body(MultiBind<PartialOrder>) = "body",
+
+        Call(Symbol, Vec<AppliedId>) = "call",
+        Str(Symbol) = "str",
     }
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::CAnalysis;
+    use slotted_egraphs::{EGraph, Id, MultiBind, PartialOrder, RecExpr, SlotMap, Symbol};
+
+    fn placeholder() -> AppliedId {
+        AppliedId::new(Id(0), SlotMap::new())
+    }
+
+    fn occurrences(node: &CSubset) -> usize {
+        node.applied_id_occurrences().len()
+    }
+
+    fn pair() -> (AppliedId, AppliedId) {
+        (placeholder(), placeholder())
+    }
+
+    #[test]
+    fn comparison_nodes_take_two_children() {
+        let nodes = [
+            CSubset::Lt(placeholder(), placeholder()),
+            CSubset::Gt(placeholder(), placeholder()),
+            CSubset::Le(placeholder(), placeholder()),
+            CSubset::Ge(placeholder(), placeholder()),
+            CSubset::Ne(placeholder(), placeholder()),
+        ];
+        for node in &nodes {
+            assert_eq!(occurrences(node), 2, "{node:?}");
+        }
+    }
+
+    #[test]
+    fn statement_and_compound_arities() {
+        let (a, b) = pair();
+        assert_eq!(occurrences(&CSubset::Assign(a, b)), 2);
+        assert_eq!(occurrences(&CSubset::Declare(placeholder())), 1);
+        assert_eq!(occurrences(&CSubset::Return(placeholder())), 1);
+        assert_eq!(
+            occurrences(&CSubset::If(placeholder(), placeholder(), placeholder())),
+            3
+        );
+        assert_eq!(occurrences(&CSubset::While(placeholder(), placeholder())), 2);
+    }
+
+    #[test]
+    fn leaf_statements_have_no_children() {
+        assert_eq!(occurrences(&CSubset::ReturnVoid()), 0);
+        assert_eq!(occurrences(&CSubset::Break()), 0);
+        assert_eq!(occurrences(&CSubset::Continue()), 0);
+    }
+
+    #[test]
+    fn call_children_are_its_arguments() {
+        let g = Symbol::from("g");
+        assert_eq!(occurrences(&CSubset::Call(g, vec![placeholder(); 3])), 3);
+        assert_eq!(occurrences(&CSubset::Call(g, vec![])), 0);
+        assert_ne!(
+            CSubset::Call(Symbol::from("g"), vec![placeholder()]),
+            CSubset::Call(Symbol::from("h"), vec![placeholder()])
+        );
+    }
+
+    #[test]
+    fn body_children_are_the_orders_elements() {
+        let order = PartialOrder::new(vec![placeholder(); 3], vec![(0, 1)]);
+        let body = CSubset::Body(MultiBind {
+            slots: vec![],
+            elem: order,
+        });
+        assert_eq!(occurrences(&body), 3);
+    }
+
+    #[test]
+    fn leaf_statements_round_trip_through_syntax() {
+        for text in ["(break)", "(continue)", "(return_void)"] {
+            let parsed = RecExpr::<CSubset>::parse(text).expect(text);
+            let printed = parsed.to_string();
+            let reparsed = RecExpr::<CSubset>::parse(&printed).expect(&printed);
+            assert_eq!(reparsed.to_string(), printed);
+        }
+    }
+
+    #[test]
+    fn const_folding_ignores_the_new_nodes() {
+        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis);
+        let expr = RecExpr::<CSubset>::parse("(lt 1 2)").unwrap();
+        let id = eg.add_expr(expr);
+        assert_eq!(eg.analysis_data(id.id).0, None);
+    }
+}
