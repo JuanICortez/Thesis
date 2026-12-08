@@ -45,6 +45,7 @@
   - `Return(AppliedId) = "return"`, `ReturnVoid() = "return_void"`, `Break() = "break"`, `Continue() = "continue"`.
   - `If(AppliedId, AppliedId, AppliedId) = "if"`, `While(AppliedId, AppliedId) = "while"`.
   - `Body(MultiBind<PartialOrder>) = "body"`.
+  - `Fn(Symbol, AppliedId) = "fn"`: the function's name and its `Body` (added after Task 1, 2026-12-08; the name is identity, the slots stay in the body, so two functions with equal bodies share a child class).
   - `Call(Symbol, Vec<AppliedId>) = "call"`, `Str(Symbol) = "str"` (`Symbol` is the fork's interned `GlobalSymbol`; `String` does not implement `LanguageChildren`).
 
 - [ ] **Step 1: Write the failing tests**
@@ -143,27 +144,27 @@ git commit -m "Added expression lowering into CSubset"
 
 Behavior:
 - `Names` starts with the parameters, in order, so they come first; other names are added in first-use order.
-- The function is `Body(MultiBind { slots: names.slots(), elem: PartialOrder::new(placeholders, edges) })` whose children are the lowered statements, built after the whole body is lowered. A nested body is the same variant with `slots` empty.
+- The function is `Fn(Symbol::from(name), body)` whose only child is `Body(MultiBind { slots: names.slots(), elem: PartialOrder::new(placeholders, edges) })`, whose children are the lowered statements, built after the whole body is lowered. A nested body is the same `Body` variant with `slots` empty.
 - A body's `edges` are `Dependencies.order.edges` for that body. The nested bodies of statement `i` are `children[i]` in order: an `If`'s `then` and, if present, its `else`; a `While`'s body. An absent `else` lowers to an empty `Body` with no edges, without consuming a `children` entry.
 - Statements: `Declaration { value: Some(v) }` → `Assign(Var(name), v)`; `Declaration { value: None }` → `Declare(Var(name))`; `Assign` → `Assign(lhs, rhs)`; `ExprStmt(e)` → the lowered `e` itself; `Return(Some(e))` → `Return(e)`; `Return(None)` → `ReturnVoid()`; `Break`, `Continue` → leaves; `If` → `If(cond, then, else)`; `While` → `While(cond, body)`.
 - Anything else is an `Err` with the statement's span: `Unsupported { kind }` keeps its `kind`; a leftover `CompoundAssign`, `IncDec`, `DoWhile` or `For` uses the kinds `"compound_assign"`, `"incdec"`, `"do_while"`, `"for"`. The first error in statement order wins.
-- `SpanTree`: a `Body`'s span is its compound's span (the function body's for the root); every other node's is its statement's; children follow the `RecExpr` child order.
+- `SpanTree`: the `Fn`'s span is the function's span; a `Body`'s span is its compound's span (the function body's for the one under `Fn`); every other node's is its statement's; children follow the `RecExpr` child order.
 
 - [ ] **Step 1: Write the failing tests**
 
 With a helper `lowered(src: &str) -> Result<(RecExpr<CSubset>, SpanTree), UnsupportedError>` that runs `build_translation_unit`, `crate::normalize::normalize`, and `lower_function` on the first function:
-- `the_order_holds_the_closure_of_the_direct_edges`: `int f(int x, int y) { x = 1; y = x; x = 2; return y; }` — the root is a `Body` whose `elem.order`, as `(before, after)` pairs, is `{(0,1),(0,2),(0,3),(1,2),(1,3)}`.
-- `renamed_functions_are_the_same_class`: `int f(int a) { a = a + 1; return a; }` and `int g(int b) { b = b + 1; return b; }`, added to one `EGraph<CSubset, CAnalysis>` with `add_expr`, satisfy `eg.eq`.
+- `the_order_holds_the_closure_of_the_direct_edges`: `int f(int x, int y) { x = 1; y = x; x = 2; return y; }` — the root is an `Fn` whose child is a `Body` whose `elem.order`, as `(before, after)` pairs, is `{(0,1),(0,2),(0,3),(1,2),(1,3)}`.
+- `renamed_functions_are_the_same_class`: `int f(int a) { a = a + 1; return a; }` and `int g(int b) { b = b + 1; return b; }`, added to one `EGraph<CSubset, CAnalysis>` with `add_expr`: the roots differ (the names are identity) and the `Body` children satisfy `eg.eq`. Add `same_name_and_equal_bodies_are_the_same_function`: two lowerings of `f` are `eg.eq` at the root.
 - `different_bodies_are_different_classes`: `a + 1` against `a - 1` do not.
-- `every_name_is_bound_once`: for `int f(int x, int y) { int t = x; y = t; return y; }`, the root `Body` has 3 slots, parameters first.
+- `every_name_is_bound_once`: for `int f(int x, int y) { int t = x; y = t; return y; }`, the `Fn`'s `Body` has 3 slots, parameters first.
 - `a_declaration_with_a_value_is_an_assign_and_without_is_declare`: the first element of `int f(int x) { int y = 1; return y; }` is `Assign`; of `int f(int x) { int y; y = 1; return y; }` is `Declare`.
 - `an_expression_statement_is_its_expression`: the first element of `int f(int x) { g(x); return 0; }` is a `Call` node.
 - `an_if_without_else_has_an_empty_else_body`: the third child of the `If` is a `Body` with 0 elements.
 - `a_while_body_uses_its_own_edges`: `int f(int n, int y) { while (n) { y = n; n = 0; } return y; }` — the loop's body order is `{(0,1)}`.
 - `unsupported_and_unnormalized_constructs_are_errors`: `goto end;` returns an `Err` whose `span` is that statement's; lowering a `for` that normalization did not touch (call `lower_function` directly on `build_translation_unit` output) returns `Err` with kind `"for"`.
-- `the_span_tree_mirrors_the_whole_function`: at every node the `SpanTree` and `RecExpr` child counts agree, and the root span is the function body's.
-- `an_empty_function_has_an_empty_body`: `int f(void) { }` → a `Body` with 0 elements and no order.
-- Review Focus tests: `a_nested_declaration_of_a_parameters_name_is_one_slot` (`int f(int x) { if (x) { int x = 1; } return x; }` → 1 slot); `an_absent_else_equals_an_empty_else` (two functions, `eg.eq`); `a_call_with_no_arguments_has_no_children` (`g();` element is `Call("g", _)` with 0 children); `a_negative_literal_is_a_negative_num` (`return -5;` → a `Num(-5)` child of `Return`); `nested_bodies_get_their_own_edges` (`int f(int n, int a, int b) { while (n) { if (n) { while (n) { a = b; b = 1; } } } return a; }` — only the innermost body has an edge, `(0,1)`).
+- `the_span_tree_mirrors_the_whole_function`: at every node the `SpanTree` and `RecExpr` child counts agree, and the root span is the function's, its `Body`'s the function body's.
+- `an_empty_function_has_an_empty_body`: `int f(void) { }` → an `Fn` over a `Body` with 0 elements and no order.
+- Review Focus tests: `a_nested_declaration_of_a_parameters_name_is_one_slot` (`int f(int x) { if (x) { int x = 1; } return x; }` → 1 slot); `an_absent_else_equals_an_empty_else` (two functions, `eg.eq` on their `Body` children); `a_call_with_no_arguments_has_no_children` (`g();` element is `Call("g", _)` with 0 children); `a_negative_literal_is_a_negative_num` (`return -5;` → a `Num(-5)` child of `Return`); `nested_bodies_get_their_own_edges` (`int f(int n, int a, int b) { while (n) { if (n) { while (n) { a = b; b = 1; } } } return a; }` — only the innermost body has an edge, `(0,1)`).
 
 - [ ] **Step 2: Run the tests to verify they fail**
 

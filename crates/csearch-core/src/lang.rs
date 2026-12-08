@@ -31,6 +31,7 @@ define_language!(
         If(AppliedId, AppliedId, AppliedId) = "if",
         While(AppliedId, AppliedId) = "while",
         Body(MultiBind<PartialOrder>) = "body",
+        Fn(Symbol, AppliedId) = "fn",
 
         Call(Symbol, Vec<AppliedId>) = "call",
         Str(Symbol) = "str",
@@ -108,6 +109,13 @@ mod tests {
             elem: order,
         });
         assert_eq!(occurrences(&body), 3);
+    }
+
+    #[test]
+    fn a_function_has_its_body_as_the_only_child_and_its_name_as_identity() {
+        let f = CSubset::Fn(Symbol::from("f"), placeholder());
+        assert_eq!(occurrences(&f), 1);
+        assert_ne!(f, CSubset::Fn(Symbol::from("g"), placeholder()));
     }
 
     #[test]
