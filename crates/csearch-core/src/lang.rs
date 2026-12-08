@@ -32,6 +32,7 @@ define_language!(
         While(AppliedId, AppliedId) = "while",
         Body(MultiBind<PartialOrder>) = "body",
         Fn(Symbol, AppliedId) = "fn",
+        Unit(PartialOrder) = "unit",
 
         Call(Symbol, Vec<AppliedId>) = "call",
         Str(Symbol) = "str",
@@ -116,6 +117,21 @@ mod tests {
         let f = CSubset::Fn(Symbol::from("f"), placeholder());
         assert_eq!(occurrences(&f), 1);
         assert_ne!(f, CSubset::Fn(Symbol::from("g"), placeholder()));
+    }
+
+    #[test]
+    fn unit_children_are_its_functions() {
+        let order = PartialOrder::new(vec![placeholder(); 3], vec![]);
+        assert_eq!(occurrences(&CSubset::Unit(order)), 3);
+    }
+
+    #[test]
+    fn a_unit_has_no_order_between_its_functions() {
+        let order = PartialOrder::new(vec![placeholder(); 3], vec![]);
+        match CSubset::Unit(order) {
+            CSubset::Unit(po) => assert!(po.order.is_empty()),
+            other => panic!("expected Unit, got {other:?}"),
+        }
     }
 
     #[test]
