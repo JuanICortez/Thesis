@@ -55,7 +55,7 @@ impl Names {
 
 pub(super) type Lowered = (RecExpr<CSubset>, SpanTree);
 
-fn placeholder() -> AppliedId {
+pub(super) fn placeholder() -> AppliedId {
     AppliedId::new(Id(0), SlotMap::new())
 }
 
