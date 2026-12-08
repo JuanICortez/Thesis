@@ -515,7 +515,14 @@ a parameter read giving no edge; a `Return` ordered after a call; a loop body
 read resolving to no inner edge; all edges forward, no duplicates, no
 self-edges.
 
-### CSubset growth — design 2026-12-07, approved
+### CSubset growth — design 2026-12-07, approved; implemented 2026-12-08
+
+Implemented in `src/lang.rs` (the nodes, plus `Fn(Symbol, AppliedId)` wrapping a
+function's name and its `Body`, added 2026-12-08) and `src/abt/lower.rs`
+(`lower_function`: names bound flat to slots, one node per statement, each body's
+edges taken from `dependencies_of`). Not yet built: the translation-unit-level
+`PartialOrder` of `Fn` nodes, which is next. Stage 1 does not model string
+constants, so `Str` is unreachable from C source until it does.
 
 **Intent.** `CSubset` today holds only expressions (`Var`, `Num`, `Add`, `Sub`,
 `Mul`, `Div`, `Eq`). Lowering a normalized body needs a node for every
