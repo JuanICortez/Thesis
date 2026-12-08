@@ -46,13 +46,19 @@ pub fn lower_translation_unit(unit: &TranslationUnit) -> LoweredUnit {
                 }
                 seen += 1;
             }
-            ItemKind::Unsupported { kind } => skipped.push(Skipped {
-                name: None,
-                error: UnsupportedError {
-                    kind: kind.clone(),
-                    span: item.span,
-                },
-            }),
+            ItemKind::Unsupported { kind } => {
+                // Stage 1 reports a function definition it cannot name under this label.
+                if kind == "FuncDef" {
+                    seen += 1;
+                }
+                skipped.push(Skipped {
+                    name: None,
+                    error: UnsupportedError {
+                        kind: kind.clone(),
+                        span: item.span,
+                    },
+                });
+            }
         }
     }
 
@@ -132,6 +138,7 @@ mod tests {
         let lowered = lower_translation_unit(&unit);
 
         assert_unit_without_order(&lowered, 1);
+        assert_eq!(function_names(&lowered), vec![Symbol::from("f")]);
         assert_eq!(lowered.skipped.len(), 1);
         assert_eq!(lowered.skipped[0].name, Some(Identifier("g".to_string())));
         assert_eq!(lowered.skipped[0].error.span, goto_span);
@@ -168,7 +175,15 @@ mod tests {
         let lowered = unit_of("int f(void) { return 0; } int f(void) { return 0; }");
         assert_unit_without_order(&lowered, 2);
         let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis);
-        eg.add_expr(lowered.expr);
+        let root = eg.add_expr(lowered.expr);
+        let kept = eg
+            .enodes_applied(&root)
+            .into_iter()
+            .find_map(|node| match node {
+                CSubset::Unit(po) => Some(po.elements.len()),
+                _ => None,
+            });
+        assert_eq!(kept, Some(2));
     }
 
     #[test]
@@ -189,6 +204,15 @@ mod tests {
             .collect();
         assert!(eg.eq(&bodies[0], &bodies[1]));
         assert!(!eg.eq(&fns[0], &fns[1]));
+    }
+
+    #[test]
+    fn an_unnameable_function_definition_counts_as_a_function_seen() {
+        let lowered = unit_of("void f(int) { } int g(void) { return 0; }");
+        assert_eq!((lowered.lowered, lowered.seen), (1, 2));
+        assert_eq!(lowered.skipped.len(), 1);
+        assert_eq!(lowered.skipped[0].name, None);
+        assert_eq!(lowered.skipped[0].error.kind, "FuncDef");
     }
 
     #[test]

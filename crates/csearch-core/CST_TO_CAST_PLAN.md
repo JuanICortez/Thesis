@@ -520,11 +520,12 @@ self-edges.
 Implemented in `src/lang.rs` (the nodes, plus `Fn(Symbol, AppliedId)` wrapping a
 function's name and its `Body`, added 2026-12-08) and `src/abt/lower.rs`
 (`lower_function`: names bound flat to slots, one node per statement, each body's
-edges taken from `dependencies_of`). The translation unit is `Unit(PartialOrder)` over the lowered `Fn` nodes with no
-edges (`src/abt/unit.rs`, `lower_translation_unit`, 2026-12-08); a function that
-fails to lower is skipped and listed in `LoweredUnit::skipped`. `seen` counts only
-`ItemKind::Function`, and stage 1 reports an unnameable function definition as an
-`Unsupported` item, so the "N% lowered" figure slightly overstates. Stage 1 does not model string
+edges taken from `dependencies_of`). The translation unit is `Unit(PartialOrder)`
+over the lowered `Fn` nodes with no edges (`src/abt/unit.rs`, `lower_translation_unit`,
+2026-12-08); a function that fails to lower is skipped and listed in
+`LoweredUnit::skipped`. `seen` counts every function definition, including one stage 1
+cannot name (an `Unsupported` item of kind `FuncDef`), so "N% lowered" is
+`lowered / seen`. Stage 1 does not model string
 constants, so `Str` is unreachable from C source until it does.
 
 **Intent.** `CSubset` today holds only expressions (`Var`, `Num`, `Add`, `Sub`,
