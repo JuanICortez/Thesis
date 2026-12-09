@@ -1,8 +1,8 @@
 //! A loaded translation unit that patterns are searched against.
 
 use slotted_egraphs::{
-    ematch_all_with_roots, AppliedId, EGraph, Language, PartialOrder, Pattern, PoMatch, PoSearcher, PoToken,
-    RecExpr, Searcher, Subst,
+    ematch_all_with_roots, AppliedId, EGraph, Language, PartialOrder, Pattern, PoMatch, PoSearcher,
+    PoToken, RecExpr, Searcher, Subst,
 };
 
 use crate::abt::{LoweredUnit, Skipped};
@@ -68,6 +68,13 @@ pub struct Match {
     pub spans: Vec<Span>,
 }
 
+/// A statement-sequence match: the fork's match and, per pattern element, where its statement is.
+#[derive(Clone)]
+pub struct StatementMatch {
+    pub matched: PoMatch,
+    pub spans: Vec<Vec<Span>>,
+}
+
 /// Inserts `expr` into `egraph` and records each node's span from `tree` in its e-class.
 fn add_with_spans(
     egraph: &mut EGraph<CSubset, CAnalysis>,
@@ -127,13 +134,29 @@ impl CodeBase {
             .collect())
     }
 
+    /// Lists, for each non-`...` token of `matched`, the spans of the statement that token took.
+    fn statement_spans(&self, matched: &PoMatch) -> Vec<Vec<Span>> {
+        matched
+            .assignment
+            .iter()
+            .map(|&index| self.spans_of(&matched.node.elements[index]))
+            .collect()
+    }
+
     /// Finds every `Body` whose whole statement order matches `tokens`.
-    pub fn search_statements(&self, tokens: &[&str]) -> Result<Vec<PoMatch>, SearchError> {
+    pub fn search_statements(&self, tokens: &[&str]) -> Result<Vec<StatementMatch>, SearchError> {
         let searcher = PoSearcher {
             pattern: statement_tokens(tokens)?,
             get_po: body_order,
         };
-        Ok(searcher.search(&self.egraph))
+        Ok(searcher
+            .search(&self.egraph)
+            .into_iter()
+            .map(|matched| StatementMatch {
+                spans: self.statement_spans(&matched),
+                matched,
+            })
+            .collect())
     }
 }
 
@@ -278,9 +301,18 @@ mod tests {
     #[test]
     fn substitution_patterns_are_an_error_not_a_panic() {
         let cb = code_base(ADD);
-        let texts = ["?x[", "?x[?y", "?x[?y := ?z", "?x[?y := ?z]", "(add ?a ?b)[?a := ?b]"];
+        let texts = [
+            "?x[",
+            "?x[?y",
+            "?x[?y := ?z",
+            "?x[?y := ?z]",
+            "(add ?a ?b)[?a := ?b]",
+        ];
         for text in texts {
-            assert!(matches!(cb.search_expr(text), Err(SearchError::Pattern(_))), "{text:?}");
+            assert!(
+                matches!(cb.search_expr(text), Err(SearchError::Pattern(_))),
+                "{text:?}"
+            );
         }
         let result = cb.search_statements(&["?x[?y := ?z]"]);
         assert!(matches!(result, Err(SearchError::Pattern(_))));
@@ -337,6 +369,59 @@ mod tests {
     fn identical_bodies_are_one_match_because_the_egraph_shares_them() {
         let src = "void f(int a, int c) { c = a; } void g(int a, int c) { c = a; }";
         assert_eq!(statements(src, &[ASSIGN]), 1);
+    }
+
+    fn texts<'a>(src: &'a str, spans: &[Span]) -> Vec<&'a str> {
+        spans.iter().map(|s| s.slice(src)).collect()
+    }
+
+    #[test]
+    fn same_shape_statements_each_report_every_location() {
+        let matches = code_base(TWO)
+            .search_statements(&["...", ASSIGN, "..."])
+            .unwrap();
+        assert_eq!(matches.len(), 2);
+        for m in &matches {
+            assert_eq!(m.spans.len(), 1);
+            assert_eq!(texts(TWO, &m.spans[0]), vec!["c = a", "d = c"]);
+        }
+    }
+
+    #[test]
+    fn a_sequence_reports_one_span_list_per_element() {
+        let src = "void f(int a, int c, int d) { c = a; d = c + 1; }";
+        let matches = code_base(src)
+            .search_statements(&["(assign ?x ?y)", "(assign ?z (add ?x ?w))"])
+            .unwrap();
+        assert_eq!(matches.len(), 1);
+        let spans = &matches[0].spans;
+        assert_eq!(spans.len(), 2);
+        assert_eq!(texts(src, &spans[0]), vec!["c = a"]);
+        assert_eq!(texts(src, &spans[1]), vec!["d = c + 1"]);
+    }
+
+    #[test]
+    fn an_ellipsis_alone_has_no_statement_spans() {
+        let matches = code_base(TWO).search_statements(&["..."]).unwrap();
+        assert!(!matches.is_empty());
+        assert!(matches.iter().all(|m| m.spans.is_empty()));
+    }
+
+    #[test]
+    fn the_same_assignment_in_two_functions_reports_both() {
+        let src = "void f(int a, int c) { c = a; } void g(int a, int c) { c = a; }";
+        let matches = code_base(src).search_statements(&[ASSIGN]).unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].spans[0].len(), 2);
+    }
+
+    #[test]
+    fn a_unit_with_nothing_lowered_reports_no_spans() {
+        let cb = code_base("int f(void) { goto end; return 0; }");
+        assert!(cb
+            .search_statements(&["...", ASSIGN, "..."])
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
