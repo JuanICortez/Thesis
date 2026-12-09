@@ -16,8 +16,13 @@ pub enum SearchError {
     Pattern(String),
 }
 
-/// Parses `text`, rejecting empty or unbalanced input the fork's parser would panic on.
+/// Parses `text`, rejecting empty, unbalanced or substitution input the fork would panic on.
 fn parse_pattern(text: &str) -> Result<Pattern<CSubset>, SearchError> {
+    if text.contains(['[', ']']) || text.contains(":=") {
+        return Err(SearchError::Pattern(format!(
+            "substitution patterns cannot be searched: {text:?}"
+        )));
+    }
     let mut depth = 0usize;
     for c in text.chars() {
         match c {
@@ -163,6 +168,17 @@ mod tests {
             let result = cb.search_expr(text);
             assert!(matches!(result, Err(SearchError::Pattern(_))), "{text:?}");
         }
+    }
+
+    #[test]
+    fn substitution_patterns_are_an_error_not_a_panic() {
+        let cb = code_base(ADD);
+        let texts = ["?x[", "?x[?y", "?x[?y := ?z", "?x[?y := ?z]", "(add ?a ?b)[?a := ?b]"];
+        for text in texts {
+            assert!(matches!(cb.search_expr(text), Err(SearchError::Pattern(_))), "{text:?}");
+        }
+        let result = cb.search_statements(&["?x[?y := ?z]"]);
+        assert!(matches!(result, Err(SearchError::Pattern(_))));
     }
 
     #[test]
