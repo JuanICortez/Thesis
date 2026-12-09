@@ -18,21 +18,26 @@ src/cast/print.rs      CAst → C source        (pretty-printer)
 src/cast/dump.rs       CAst → indented tree   (debug + structural equality)
 src/lower.rs           stage 1: CST → CAst
 src/normalize/         stage 2: CAst → CAst  (one file per pass)
-src/abt.rs             stage 3: normalized CAst → (RecExpr<CSubset>, SpanTree)
+src/subset/            stage 3: normalized CAst → (RecExpr<CSubset>, SpanTree)
 ```
 
 **Revised 2026-08-15.** Stages 1 and 2 were originally planned as
 `src/cast/lower.rs` and `src/cast/normalize.rs`, which left stage 3 as the only
-top-level stage. They now sit beside `abt.rs`, so every stage is a top-level
+top-level stage. They now sit beside `subset/`, so every stage is a top-level
 module and `cast` is purely the tree the stages pass between plus the two ways
 to render it — nothing in `cast` rewrites. `normalize` is a directory with one
 file per pass, since it is the module that will grow with every construct
 desugared.
 
-`abt.rs` already had the right intent ("CAst → RecExpr lowering") — this
+`subset/` already had the right intent ("CAst → RecExpr lowering") — this
 makes the layer it lowers *from* explicit. Loop normalization moves out of
-`abt.rs` into stage 2; slot binding stays in `abt.rs` since it is the only
+`subset/` into stage 2; slot binding stays in `subset/` since it is the only
 e-graph-specific part.
+
+**Renamed 2026-12-09.** Stage 3 was `abt.rs`, then `src/abt/`, and is now
+`src/subset/` (it no longer holds an ABT). Its lowering is split into
+`subset/lower/{build,expr,stmt,unit}.rs`. Paths below were updated to match;
+the dated plans under `docs/` were too.
 
 ---
 
@@ -335,7 +340,7 @@ This pays for itself in three ways:
 
 ---
 
-## Stage 3 — `abt.rs` (normalized CAst → e-graph)
+## Stage 3 — `subset/` (normalized CAst → e-graph)
 
 **Contract:** fallible — the *only* lossy stage.
 
@@ -456,7 +461,7 @@ analysis, testable with no e-graph.
 
 **Summary per statement.** `reads`, `writes` (name sets, each with an
 `everything` flag) and `effect: bool`. It replaces the write-set walk: the
-existing `abt/write_set.rs` becomes this summary and its tests move with it.
+existing `subset/write_set.rs` becomes this summary and its tests move with it.
 
 - A compound's summary is the union over everything inside it. Its `reads` also
   include its `writes`, because a conditional write lets the old value flow
@@ -502,8 +507,8 @@ rejected: it emits redundant edges such as `(0,2)` in the example, trimming
 them cannot use transitive reduction (lossy, see above), and it is O(n²)
 before the closure even runs.
 
-**Left to the builder.** Type names and module layout (`abt/summary.rs` and
-`abt/deps.rs` are suggestions); the exact shape of the nested tree of orders;
+**Left to the builder.** Type names and module layout (`subset/summary.rs` and
+`subset/deps.rs` are suggestions); the exact shape of the nested tree of orders;
 whether a `for`'s `init` and `step` get orders of their own, or are summarized
 only. After `for_to_while` no `For` reaches stage 3, so the second is fine.
 
@@ -518,10 +523,10 @@ self-edges.
 ### CSubset growth — design 2026-12-07, approved; implemented 2026-12-08
 
 Implemented in `src/lang.rs` (the nodes, plus `Fn(Symbol, AppliedId)` wrapping a
-function's name and its `Body`, added 2026-12-08) and `src/abt/lower.rs`
+function's name and its `Body`, added 2026-12-08) and `src/subset/lower/`
 (`lower_function`: names bound flat to slots, one node per statement, each body's
 edges taken from `dependencies_of`). The translation unit is `Unit(PartialOrder)`
-over the lowered `Fn` nodes with no edges (`src/abt/unit.rs`, `lower_translation_unit`,
+over the lowered `Fn` nodes with no edges (`src/subset/lower/unit.rs`, `lower_translation_unit`,
 2026-12-08); a function that fails to lower is skipped and listed in
 `LoweredUnit::skipped`. `seen` counts every function definition, including one stage 1
 cannot name (an `Unsupported` item of kind `FuncDef`), so "N% lowered" is
@@ -570,7 +575,7 @@ new variants.
 ### What the encoding needs
 
 1. **Write-set summary per compound** — *done 2026-12-07 as a read/write/effect
-   summary, `abt/summary.rs`.* — "which variables does this
+   summary, `subset/summary.rs`.* — "which variables does this
    `if`/`while` assign, anywhere inside". A recursive walk.
 
    **`Unsupported` must be treated as writing every variable in scope.**
@@ -579,7 +584,7 @@ new variants.
    loudly absent one — the same failure mode as the `unwrap_or_default()`
    numeric bug fixed in step 2, two stages down.
 
-2. **Scope-aware reaching-def resolution** — *done 2026-12-07, `abt/deps.rs`:
+2. **Scope-aware reaching-def resolution** — *done 2026-12-07, `subset/deps.rs`:
    direct edges of every kind, one order per body. Superseded by the section
    above.* — a `last def of x` map
    maintained during the walk; entering a compound retargets every variable
@@ -647,7 +652,7 @@ new variants.
   vector; falls out of the `CSubset` design.
 - **Provenance of an edge.** A compound is one node, so an edge points at a
   whole `if` and its span is a *range*, not a point. Decide how that surfaces
-  in a search result before `abt.rs` is written.
+  in a search result before `subset/` is written.
 - **Anti-dependence edges — decided 2026-12-07: emitted.** The 2026-12-05
   deferral is superseded. In `x = 1; y = x; x = 2;` the order must hold
   `(0,1)` and `(1,2)`, or the matcher accepts the query `x = 2; y = x`. See
@@ -800,7 +805,7 @@ Sequenced so the build stays green at every step:
    `Mul`, `Div`, `Eq` and none of the other five comparisons.** Nothing
    consumes it yet, and widening it now would pre-empt a real question — whether
    the e-graph subset wants `<=` primitively or derives it by rule from `<`.
-   That belongs with `abt.rs`, where the rewrite rules are.
+   That belongs with `subset/`, where the rewrite rules are.
 
    Also still open, from the `if` work: **a block as a statement.** A bare
    `{ ... }` inside a body is still `Unsupported`, so `flatten_blocks` has
@@ -828,7 +833,7 @@ Sequenced so the build stays green at every step:
      with a wrong arity. Skipping is the safer wrong answer until
      parameters are modelled properly.
 5. Add normalize passes one at a time, each with its own test.
-6. Move slot binding into `abt.rs`; wire up `SpanTree`; hook spans into
+6. Move slot binding into `subset/`; wire up `SpanTree`; hook spans into
    `CAnalysis`.
 7. Build the stage-3 encoding, in this order: the write-set walk (with
    `Unsupported` conservative), then scope-aware reaching-defs, then the

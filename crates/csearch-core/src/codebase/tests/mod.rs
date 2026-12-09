@@ -1,8 +1,8 @@
 use super::{CodeBase, SearchError};
-use crate::abt::lower_translation_unit;
 use crate::lower::build_translation_unit;
 use crate::normalize::normalize;
 use crate::span::Span;
+use crate::subset::lower_translation_unit;
 
 mod loading;
 
@@ -15,16 +15,12 @@ const ONE: &str = "void f(int a, int c) { c = a; }";
 const TWO: &str = "void f(int a, int c, int d) { c = a; d = c; }";
 const ASSIGN: &str = "(assign ?l ?r)";
 
-pub(super) fn code_base(src: &str) -> CodeBase {
+fn code_base(src: &str) -> CodeBase {
     CodeBase::load(lower_translation_unit(&normalize(build_translation_unit(
         src,
     ))))
 }
 
-pub(super) fn statements(src: &str, tokens: &[&str]) -> usize {
+fn statements(src: &str, tokens: &[&str]) -> usize {
     code_base(src).search_statements(tokens).unwrap().len()
-}
-
-pub(super) fn texts<'a>(src: &'a str, spans: &[Span]) -> Vec<&'a str> {
-    spans.iter().map(|s| s.slice(src)).collect()
 }

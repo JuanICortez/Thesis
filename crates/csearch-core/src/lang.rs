@@ -1,7 +1,7 @@
 // CSubset language definition (define_language!)
 use slotted_egraphs::{
-    define_language, AppliedId, Language, LanguageChildren, MultiBind, PartialOrder, Slot,
-    SyntaxElem, Symbol,
+    define_language, AppliedId, Language, LanguageChildren, MultiBind, PartialOrder, Slot, Symbol,
+    SyntaxElem,
 };
 
 define_language!(
@@ -81,7 +81,10 @@ mod tests {
             occurrences(&CSubset::If(placeholder(), placeholder(), placeholder())),
             3
         );
-        assert_eq!(occurrences(&CSubset::While(placeholder(), placeholder())), 2);
+        assert_eq!(
+            occurrences(&CSubset::While(placeholder(), placeholder())),
+            2
+        );
     }
 
     #[test]

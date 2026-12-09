@@ -8,10 +8,10 @@ mod tests;
 
 use slotted_egraphs::{AppliedId, EGraph, Language, PoMatch, RecExpr};
 
-use crate::abt::{LoweredUnit, Skipped};
 use crate::analysis::CAnalysis;
 use crate::lang::CSubset;
 use crate::span::{Span, SpanTree};
+use crate::subset::{LoweredUnit, Skipped};
 
 pub use pattern::SearchError;
 pub use search::{Match, StatementMatch};
