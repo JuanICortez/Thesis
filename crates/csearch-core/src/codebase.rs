@@ -1,7 +1,7 @@
 //! A loaded translation unit that patterns are searched against.
 
 use slotted_egraphs::{
-    ematch_all, AppliedId, EGraph, Language, PartialOrder, Pattern, PoMatch, PoSearcher, PoToken,
+    ematch_all_with_roots, AppliedId, EGraph, Language, PartialOrder, Pattern, PoMatch, PoSearcher, PoToken,
     RecExpr, Searcher, Subst,
 };
 
@@ -61,6 +61,13 @@ fn unbalanced(text: &str) -> SearchError {
     SearchError::Pattern(format!("empty or unbalanced pattern: {text:?}"))
 }
 
+/// An expression match: the variable bindings and every source span where the matched shape occurs.
+#[derive(Debug, Clone)]
+pub struct Match {
+    pub subst: Subst,
+    pub spans: Vec<Span>,
+}
+
 /// Inserts `expr` into `egraph` and records each node's span from `tree` in its e-class.
 fn add_with_spans(
     egraph: &mut EGraph<CSubset, CAnalysis>,
@@ -109,8 +116,15 @@ impl CodeBase {
     }
 
     /// Finds every e-class holding a node that matches the S-expression `pattern`.
-    pub fn search_expr(&self, pattern: &str) -> Result<Vec<Subst>, SearchError> {
-        Ok(ematch_all(&self.egraph, &parse_pattern(pattern)?))
+    pub fn search_expr(&self, pattern: &str) -> Result<Vec<Match>, SearchError> {
+        let pattern = parse_pattern(pattern)?;
+        Ok(ematch_all_with_roots(&self.egraph, &pattern)
+            .into_iter()
+            .map(|(root, subst)| Match {
+                subst,
+                spans: self.spans_of(&root),
+            })
+            .collect())
     }
 
     /// Finds every `Body` whose whole statement order matches `tokens`.
@@ -206,6 +220,36 @@ mod tests {
     #[test]
     fn a_binary_operation_is_found() {
         assert_eq!(code_base(ADD).search_expr("(add ?a ?b)").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_match_reports_where_it_is() {
+        let cb = code_base(ADD);
+        let matches = cb.search_expr("(add ?a ?b)").unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].spans.len(), 1);
+        assert_eq!(matches[0].spans[0].slice(ADD), "a + b");
+    }
+
+    #[test]
+    fn same_shape_statements_are_one_match_with_two_spans() {
+        let src = "void f(int a, int b, int c, int d) { c = a; d = b; }";
+        let matches = code_base(src).search_expr("(assign ?l ?r)").unwrap();
+        assert_eq!(matches.len(), 1);
+        let spans = &matches[0].spans;
+        assert_eq!(spans.len(), 2);
+        assert!(spans[0] < spans[1]);
+        assert_eq!(spans[0].slice(src), "c = a");
+        assert_eq!(spans[1].slice(src), "d = b");
+    }
+
+    #[test]
+    fn a_nested_match_reports_its_own_span() {
+        let src = "int f(int a) { int c; c = a * 2 + 1; return c; }";
+        let matches = code_base(src).search_expr("(mul ?a ?b)").unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].spans.len(), 1);
+        assert_eq!(matches[0].spans[0].slice(src), "a * 2");
     }
 
     #[test]
