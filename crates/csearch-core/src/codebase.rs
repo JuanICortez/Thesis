@@ -1,6 +1,9 @@
 //! A loaded translation unit that patterns are searched against.
 
-use slotted_egraphs::{ematch_all, AppliedId, EGraph, Pattern, Subst};
+use slotted_egraphs::{
+    ematch_all, AppliedId, EGraph, PartialOrder, Pattern, PoMatch, PoSearcher, PoToken, Searcher,
+    Subst,
+};
 
 use crate::abt::{LoweredUnit, Skipped};
 use crate::analysis::CAnalysis;
@@ -27,6 +30,25 @@ fn parse_pattern(text: &str) -> Result<Pattern<CSubset>, SearchError> {
         return Err(unbalanced(text));
     }
     Pattern::parse(text).map_err(|error| SearchError::Pattern(format!("{error:?}")))
+}
+
+/// Turns statement tokens into a partial-order pattern; `"..."` is the ellipsis.
+fn statement_tokens(tokens: &[&str]) -> Result<Vec<PoToken<Pattern<CSubset>>>, SearchError> {
+    tokens
+        .iter()
+        .map(|&token| match token.trim() {
+            "..." => Ok(PoToken::Ellipsis),
+            pattern => parse_pattern(pattern).map(PoToken::Elem),
+        })
+        .collect()
+}
+
+/// The order of a `Body` node, the only node whose statements a statement pattern ranges over.
+fn body_order(node: &CSubset) -> Option<&PartialOrder> {
+    match node {
+        CSubset::Body(body) => Some(&body.elem),
+        _ => None,
+    }
 }
 
 fn unbalanced(text: &str) -> SearchError {
@@ -60,6 +82,15 @@ impl CodeBase {
     pub fn search_expr(&self, pattern: &str) -> Result<Vec<Subst>, SearchError> {
         Ok(ematch_all(&self.egraph, &parse_pattern(pattern)?))
     }
+
+    /// Finds every `Body` whose whole statement order matches `tokens`.
+    pub fn search_statements(&self, tokens: &[&str]) -> Result<Vec<PoMatch>, SearchError> {
+        let searcher = PoSearcher {
+            pattern: statement_tokens(tokens)?,
+            get_po: body_order,
+        };
+        Ok(searcher.search(&self.egraph))
+    }
 }
 
 #[cfg(test)]
@@ -86,7 +117,9 @@ mod tests {
     #[test]
     fn load_adds_the_unit_to_the_egraph() {
         let cb = code_base("int f(void) { return 0; }");
-        let nodes = cb.egraph.enodes_applied(&cb.egraph.find_applied_id(&cb.root));
+        let nodes = cb
+            .egraph
+            .enodes_applied(&cb.egraph.find_applied_id(&cb.root));
         let units: Vec<_> = nodes
             .iter()
             .filter_map(|n| match n {
@@ -117,7 +150,10 @@ mod tests {
 
     #[test]
     fn a_pattern_with_no_match_is_empty() {
-        assert!(code_base(ADD).search_expr("(sub ?a ?b)").unwrap().is_empty());
+        assert!(code_base(ADD)
+            .search_expr("(sub ?a ?b)")
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -140,5 +176,73 @@ mod tests {
     #[test]
     fn an_empty_unit_has_no_matches() {
         assert!(code_base("").search_expr("(add ?a ?b)").unwrap().is_empty());
+    }
+
+    const ONE: &str = "void f(int a, int c) { c = a; }";
+    const TWO: &str = "void f(int a, int c, int d) { c = a; d = c; }";
+    const ASSIGN: &str = "(assign ?l ?r)";
+
+    fn statements(src: &str, tokens: &[&str]) -> usize {
+        code_base(src).search_statements(tokens).unwrap().len()
+    }
+
+    #[test]
+    fn a_lone_assignment_matches_without_an_ellipsis() {
+        assert_eq!(statements(ONE, &[ASSIGN]), 1);
+    }
+
+    #[test]
+    fn a_bare_pattern_must_cover_the_whole_body() {
+        assert_eq!(statements(TWO, &[ASSIGN]), 0);
+    }
+
+    #[test]
+    fn a_trailing_ellipsis_only_reaches_the_start_of_a_chain() {
+        assert_eq!(statements(TWO, &[ASSIGN, "..."]), 1);
+    }
+
+    #[test]
+    fn an_ellipsis_on_both_sides_finds_any_assignment() {
+        assert_eq!(statements(TWO, &["...", ASSIGN, "..."]), 2);
+    }
+
+    #[test]
+    fn an_assignment_in_two_different_bodies_matches_twice() {
+        let src = "void f(int a, int c) { c = a; } void g(int a, int c) { c = a + 1; }";
+        assert_eq!(statements(src, &[ASSIGN]), 2);
+    }
+
+    #[test]
+    fn identical_bodies_are_one_match_because_the_egraph_shares_them() {
+        let src = "void f(int a, int c) { c = a; } void g(int a, int c) { c = a; }";
+        assert_eq!(statements(src, &[ASSIGN]), 1);
+    }
+
+    #[test]
+    fn statements_respect_order() {
+        assert_eq!(statements(TWO, &["(assign ?x ?y)", "(assign ?z ?w)"]), 1);
+    }
+
+    #[test]
+    fn an_ellipsis_alone_matches_a_body() {
+        assert!(statements(TWO, &["..."]) >= 1);
+    }
+
+    #[test]
+    fn a_malformed_statement_pattern_is_an_error() {
+        let result = code_base(ONE).search_statements(&["(assign ?l"]);
+        assert!(matches!(result, Err(SearchError::Pattern(_))));
+    }
+
+    #[test]
+    fn an_assignment_of_a_binary_op() {
+        let src = "void f(int a, int b, int c) { c = a + b; }";
+        assert_eq!(statements(src, &["(assign ?l (add ?a ?b))"]), 1);
+    }
+
+    #[test]
+    fn a_unit_with_nothing_lowered_has_no_statement_matches() {
+        let src = "int f(void) { goto end; return 0; }";
+        assert_eq!(statements(src, &["...", ASSIGN, "..."]), 0);
     }
 }
