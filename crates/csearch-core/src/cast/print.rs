@@ -334,7 +334,7 @@ pub(super) fn quote(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lower::build_translation_unit;
+    use crate::translate::build_translation_unit;
 
     fn lower(src: &str) -> TranslationUnit {
         build_translation_unit(src)

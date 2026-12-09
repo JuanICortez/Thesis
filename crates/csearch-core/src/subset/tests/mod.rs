@@ -8,7 +8,7 @@ use super::summary::{of_statement, NameSet, Summary};
 use crate::analysis::CAnalysis;
 use crate::cast::{ExprKind, Expression, Function, Identifier, StmtKind, TranslationUnit};
 use crate::lang::CSubset;
-use crate::lower::build_translation_unit;
+use crate::translate::build_translation_unit;
 use crate::normalize::normalize;
 use crate::span::{Span, SpanTree};
 

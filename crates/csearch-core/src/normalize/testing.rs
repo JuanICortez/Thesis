@@ -4,7 +4,7 @@
 //! itself against the same inputs the contract properties use.
 
 use crate::cast::TranslationUnit;
-use crate::lower::build_translation_unit;
+use crate::translate::build_translation_unit;
 
 pub fn lower(src: &str) -> TranslationUnit {
     build_translation_unit(src)

@@ -18,7 +18,7 @@ use csearch_core::cast::{
     dump, print, Compound, ExprKind, Expression, Function, Identifier, Item, ItemKind, Statement,
     StmtKind, TranslationUnit,
 };
-use csearch_core::lower::build_translation_unit;
+use csearch_core::translate::build_translation_unit;
 use csearch_core::span::Span;
 
 fn lower(src: &str) -> TranslationUnit {

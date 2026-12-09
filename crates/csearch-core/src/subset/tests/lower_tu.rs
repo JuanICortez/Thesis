@@ -2,7 +2,7 @@ use super::*;
 
 use crate::analysis::CAnalysis;
 use crate::lang::CSubset;
-use crate::lower::build_translation_unit;
+use crate::translate::build_translation_unit;
 use crate::normalize::normalize;
 use crate::span::SpanTree;
 

@@ -1,5 +1,5 @@
 use super::{CodeBase, SearchError};
-use crate::lower::build_translation_unit;
+use crate::translate::build_translation_unit;
 use crate::normalize::normalize;
 use crate::span::Span;
 use crate::subset::lower_translation_unit;
