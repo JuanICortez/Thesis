@@ -20,17 +20,49 @@ csearch/                              ← repo root, Cargo workspace
 ## Pipeline
 
 ```
-C source ─TreeCParser→ treecparser AST ─lower→ CAst ─normalize→ CAst (simplified) ─abt→ RecExpr + SpanTree ─→ e-graph
+C source ─TreeCParser→ treecparser AST ─translate→ CAst ─normalize→ CAst (simplified) ─subset→ RecExpr + SpanTree ─load→ e-graph ─search→ matches + spans
 ```
 
 | Stage | Module (`csearch-core/src`) | Role |
 |---|---|---|
 | Parse | `treecparser` (dependency) | C source → tree-sitter CST → `treecparser::ast::Kind` |
-| 1 | `lower.rs` | `Kind` → CAst. Translation only; unmodelled constructs become `Unsupported`, never dropped |
-| 2 | `normalize/` | CAst → CAst. Semantics-preserving rewrite passes, one per file, listed in `PASSES` |
-| 3 | `abt.rs` | Normalized CAst → `RecExpr<CSubset>` and `SpanTree`, ready for the e-graph (not implemented yet) |
+| 1 | `translate/` | `Kind` → CAst. Translation only; unmodelled constructs become `Unsupported`, never dropped |
+| 2 | `normalize/` | CAst → CAst. Meaning-preserving (for search) rewrite passes, one per file, listed in `PASSES` |
+| 3 | `subset/` | Normalized CAst → `RecExpr<CSubset>` and `SpanTree`. The only lossy stage: a function it cannot lower is skipped and reported |
+| Search | `codebase/` | `CodeBase::load` builds the e-graph with a span on every class; `search_expr` and `search_statements` match S-expression patterns and return the source spans |
 
-Details: [`CST_TO_CAST_PLAN.md`](crates/csearch-core/CST_TO_CAST_PLAN.md) and [`TREECPARSER_FRONTEND.md`](crates/csearch-core/TREECPARSER_FRONTEND.md).
+`cast/` is not a stage: it holds the tree the stages pass between, plus a printer (`print.rs`) and a tree dump (`dump.rs`).
+
+Details: the design record [`CST_TO_CAST_PLAN.md`](docs/CST_TO_CAST_PLAN.md), the dated progress log [`CST_TO_CAST_STATUS.md`](docs/CST_TO_CAST_STATUS.md), and [`TREECPARSER_FRONTEND.md`](docs/TREECPARSER_FRONTEND.md). Per-feature designs and plans are in `docs/superpowers/{specs,plans}/`.
+
+## Usage
+
+The CLI takes a C file (or inline source with `-e`) and an S-expression pattern, and prints the matching lines:
+
+```bash
+# one expression pattern
+cargo run -p csearch-cli -- examples/c-samples/basic.c '(add ?a ?b)'
+
+# inline source
+cargo run -p csearch-cli -- -e 'int f(int a, int b) { return a + b; }' '(add ?a ?b)'
+
+# a sequence of statements; `...` skips any number of statements
+cargo run -p csearch-cli -- --stmts file.c '...' '(assign ?x ?y)' '...'
+```
+
+A pattern is matched on meaning, not text, and each match reports the source spans of the code it matched.
+
+## Status
+
+Working: the three-stage pipeline, expression and statement search with spans, and the CLI.
+
+Not done yet (the full log is in [`CST_TO_CAST_STATUS.md`](docs/CST_TO_CAST_STATUS.md)):
+
+- `compile_pattern`: writing patterns in C instead of S-expressions. Blocked on how ground equivalences (`1 + 1 = 2`) differ from schematic ones (`x * 2 = x + x`).
+- A user-selected rewrite rule set. Equivalences are opt-in rules, not normalization passes, and none exist yet.
+- The Python bindings: `csearch-py` is a stub that only exports `__version__`.
+- Stage 1 gaps: string constants, floats, `&&`/`||`, `switch`, a bare `{ .. }` block as a statement (`flatten_blocks` waits on it), and pointer stores as effects.
+- An evaluation over a real corpus (what share of functions lower without `Unsupported`).
 
 ## Building
 
@@ -48,8 +80,8 @@ maturin develop
 
 ## Milestones
 
-- **M1** — Library upstreams (MultiBind, semantic_search, spans)
-- **M2** — csearch-core skeleton
-- **M3** — C lowering pipeline
-- **M4** — CodeBase API + CLI
-- **M5** — PyO3 bindings
+- **M1** — Library upstreams (MultiBind, semantic_search, spans) — done
+- **M2** — csearch-core skeleton — done
+- **M3** — C lowering pipeline — done
+- **M4** — CodeBase API + CLI — done for S-expression patterns; C-syntax patterns (`compile_pattern`) pending
+- **M5** — PyO3 bindings — not started

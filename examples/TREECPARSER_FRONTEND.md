@@ -1,23 +1,23 @@
 # treecparser as the stage-1 front end, and AST storage
 
-Status as of 2026-11-04. Recommendation 1, sub-steps 1 and 2 are implemented: `lower.rs` drives treecparser's `Lifter`
+Status as of 2026-11-04. Recommendation 1, sub-steps 1 and 2 are implemented: `translate/` drives treecparser's `Lifter`
 per top-level item and maps `Kind` onto the CAst; the prerequisites are met and `tree-sitter` is `0.27.1` here. The
 stage-1 test module is unchanged. Sub-step 3 (widenings) is under way: `i++`/`i--` as statements (`StmtKind::IncDec`) landed 2026-11-09; unnamed parameters, `DoWhile` and `For` are still open.
 
 `~/Tests/Tree-Sitter/TreeCParser` is a tree-sitter-c parser that lifts the CST into a pycparser-style typed AST
 (`treecparser::ast::Kind`) and prints it back to C. Its own counterpart document is `CSEARCH_INTEGRATION.md` there.
 
-## Recommendation 1: use it upstream of `lower.rs`, not instead of the CAst
+## Recommendation 1: use it upstream of `translate/`, not instead of the CAst
 
 ```
-tree-sitter CST → treecparser::ast::Kind → lower.rs → CAst → normalize → abt
+tree-sitter CST → treecparser::ast::Kind → translate → CAst → normalize → abt
 ```
 
 Replacing the CAst with `Kind` would undo settled decisions: `Kind` models C types fully, keeps operators as
 `op: String` (so `&&` sits beside `+`), and carries constants as text. The CAst models no types, uses the closed
 `BinOp`/`AssignOp` enums and excludes `&&`/`||`. Those stay.
 
-What `lower.rs` gains by reading `Kind` instead of the CST:
+What `translate/` gains by reading `Kind` instead of the CST:
 
 - Declarator inversion is done and tested against pycparser. `void f(int)` arrives as a parameter
   `Decl { name: None, .. }`, so open decision 2 (unnamed parameters) becomes purely a CAst representation question.
@@ -25,7 +25,7 @@ What `lower.rs` gains by reading `Kind` instead of the CST:
   enum.
 - Preprocessor lines and `extern "C"` are handled; Ghidra dumps parse (only relevant if csearch targets
   decompiled code).
-- `Constant { value }` is raw text, so the radix parsing and "never `as`" rule stay in `lower.rs` unchanged.
+- `Constant { value }` is raw text, so the radix parsing and "never `as`" rule stay in `translate/` unchanged.
 
 Prerequisites, all on the treecparser side (see its document):
 
@@ -44,7 +44,7 @@ Then, as separate sub-steps here:
    with its own decision.
 
 Alternative if csearch will never see messy or decompiled input: skip the dependency and copy only the declarator
-inversion from treecparser's `lift/decl.rs` into `lower.rs`.
+inversion from treecparser's `lift/decl.rs` into `translate/`.
 
 ## Recommendation 2: keep the CAst as an owned `Box` tree
 
