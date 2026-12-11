@@ -1,7 +1,7 @@
 // The CST → CAst → e-graph pipeline is one module per stage, in this order:
 //
 //   translate  stage 1: CST  → CAst   (total; never drops, never rewrites)
-//   normalize  stage 2: CAst → CAst   (semantics-preserving passes)
+//   normalize  stage 2: CAst → CAst   (meaning-preserving passes)
 //   subset     stage 3: CAst → e-graph (the only lossy stage)
 //
 // `cast` is not a stage: it holds the tree the stages pass between, plus the

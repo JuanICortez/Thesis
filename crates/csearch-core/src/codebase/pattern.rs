@@ -9,7 +9,7 @@ pub enum SearchError {
 }
 
 /// Parses `text`, rejecting empty, unbalanced or substitution input the fork would panic on.
-pub(crate) fn parse_pattern(text: &str) -> Result<Pattern<CSubset>, SearchError> {
+pub(super) fn parse_pattern(text: &str) -> Result<Pattern<CSubset>, SearchError> {
     if text.contains(['[', ']']) || text.contains(":=") {
         return Err(SearchError::Pattern(format!(
             "substitution patterns cannot be searched: {text:?}"
@@ -30,7 +30,7 @@ pub(crate) fn parse_pattern(text: &str) -> Result<Pattern<CSubset>, SearchError>
 }
 
 /// Turns statement tokens into a partial-order pattern; `"..."` is the ellipsis.
-pub(crate) fn statement_tokens(
+pub(super) fn statement_tokens(
     tokens: &[&str],
 ) -> Result<Vec<PoToken<Pattern<CSubset>>>, SearchError> {
     tokens

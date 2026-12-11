@@ -1,4 +1,4 @@
-//! Stage 2: CAst → CAst, semantics-preserving.
+//! Stage 2: CAst → CAst, meaning-preserving for search.
 //!
 //! Stage 1 models C as it is written; stage 3 needs a small, regular subset.
 //! This is where the gap is closed, one pass at a time, so that each rewrite
@@ -9,9 +9,10 @@
 //!
 //! **Contract, for every pass:**
 //!
-//! 1. *Semantics-preserving* — the only property no test here can check.
-//!    It has to be argued in the pass's own doc comment, which is why each
-//!    stub carries its soundness trap rather than a bare `TODO`.
+//! 1. *Meaning-preserving for search* — csearch is not a compiler, so a pass
+//!    may approximate rare cases (it may leave a redeclared name, or turn a
+//!    `do`-`while` into a `while`). No test here can check it; the pass's doc
+//!    comment argues what it keeps and what it knowingly gives up.
 //! 2. *Idempotent* — `p(p(x)) == p(x)`. Passes run in a fixed order but a
 //!    later pass can reintroduce a shape an earlier one handled, so this is
 //!    what makes the pipeline safe to re-run.
@@ -53,8 +54,7 @@ pub type Pass = fn(TranslationUnit) -> TranslationUnit;
 /// `for_to_while`, but both precede `hoist_declarations`. `hoist_declarations` sits
 /// between the two — after `for_to_while`, so a `for` initializer is already an
 /// ordinary statement by the time it is hoisted, and before `flatten_blocks`,
-/// whose shadowing guard becomes trivially satisfiable once no inner block
-/// declares anything.
+/// so no inner block still declares anything when blocks are collapsed.
 pub const PASSES: &[(&str, Pass)] = &[
     (
         "desugar_compound_assign",
