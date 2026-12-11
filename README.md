@@ -35,6 +35,81 @@ C source ─TreeCParser→ treecparser AST ─translate→ CAst ─normalize→ 
 
 Details: the design record [`CST_TO_CAST_PLAN.md`](docs/CST_TO_CAST_PLAN.md), the dated progress log [`CST_TO_CAST_STATUS.md`](docs/CST_TO_CAST_STATUS.md), and [`TREECPARSER_FRONTEND.md`](docs/TREECPARSER_FRONTEND.md). Per-feature designs and plans are in `docs/superpowers/{specs,plans}/`.
 
+## Design Diagrams
+
+The SAME rules design: a Python front end drives the Rust core, which owns normalization and the e-graph search.
+
+### Sequence
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant P as Python
+    participant R as Rust
+    participant E as Search (EGraph)
+
+    U->>P: Code, Pattern, Rewrite Rules (.yml)
+
+    rect rgb(240, 244, 255)
+        Note over P: Process Rules
+        P->>P: Validate Rules
+        P->>P: Compile Rules
+    end
+
+    rect rgb(240, 255, 244)
+        Note over P,R: Process Pattern
+        P->>P: Mark Pattern
+        P->>R: Marked Pattern
+        R->>R: Translate + Normalize
+        R-->>P: Normalized Pattern
+        P->>P: Generate Pattern
+    end
+
+    rect rgb(255, 248, 235)
+        Note over P,E: Process Code
+        P->>R: Code
+        R->>R: Translate + Normalize + Subset
+        R->>E: Lowered Unit
+    end
+
+    rect rgb(250, 240, 255)
+        Note over P,E: Search
+        P->>E: Processed Rewrite Rules
+        E->>E: Apply Rewrites
+        P->>E: Processed Pattern
+        E->>E: search_expr / search_statement
+        E-->>P: Match / Statement Match (Spans)
+    end
+
+    P-->>U: List of Spans
+```
+
+Source: [`sequence-chart.mmd`](docs/diagrams/sequence-chart.mmd).
+
+### Dataflow
+
+Rust side:
+
+![Rust dataflow](docs/diagrams/rust-dataflow.jpg)
+
+Python side:
+
+![Python dataflow](docs/diagrams/python-dataflow.jpg)
+
+### Classes
+
+Codebase:
+
+![Codebase classes](docs/diagrams/classes-codebase.jpg)
+
+IR:
+
+![IR classes](docs/diagrams/classes-ir.jpg)
+
+Dependencies:
+
+![Class dependencies](docs/diagrams/classes-dependencies.jpg)
+
 ## Usage
 
 The CLI takes a C file (or inline source with `-e`) and an S-expression pattern, and prints the matching lines:

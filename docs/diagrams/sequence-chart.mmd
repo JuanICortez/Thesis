@@ -1,0 +1,40 @@
+sequenceDiagram
+    actor U as User
+    participant P as Python
+    participant R as Rust
+    participant E as Search (EGraph)
+
+    U->>P: Code, Pattern, Rewrite Rules (.yml)
+
+    rect rgb(240, 244, 255)
+        Note over P: Process Rewrites
+        P->>P: Validate Rules
+        P->>P: Generate Rules
+    end
+
+    rect rgb(240, 255, 244)
+        Note over P,R: Process Pattern
+        P->>P: Mark Pattern
+        P->>R: Marked Pattern
+        R->>R: Parse + Normalize
+        R-->>P: Normalized Pattern
+        P->>P: Generate Pattern
+    end
+
+    rect rgb(255, 248, 235)
+        Note over P,E: Process Code
+        P->>R: Code
+        R->>R: Parse + Normalize + Subset
+        R->>E: Lowered Unit
+    end
+
+    rect rgb(250, 240, 255)
+        Note over P,E: Search
+        P->>E: Processed Rewrite Rules
+        E->>E: Apply Rewrites
+        P->>E: Processed Pattern
+        E->>E: search_expr / search_statement
+        E-->>P: Match / Statement Match (Spans)
+    end
+
+    P-->>U: List of Spans
