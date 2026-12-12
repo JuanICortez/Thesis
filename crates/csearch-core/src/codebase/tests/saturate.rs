@@ -30,11 +30,6 @@ fn grow() -> RuleSpec {
     RuleSpec::new("grow", "(add ?a ?b)", "(add ?a (add ?b 0))")
 }
 
-fn span_of(src: &str, needle: &str) -> Span {
-    let start = src.find(needle).unwrap();
-    Span::new(start, start + needle.len())
-}
-
 #[test]
 fn mul_two_makes_an_add_match() {
     let src = "int f(int x) { return x * 2; }";
@@ -172,4 +167,13 @@ fn an_unsound_rule_is_an_error_not_a_panic() {
     assert!(matches!(error, SaturateError::UnsoundRule(_)), "{error:?}");
     assert!(matches!(cb.search_expr("(add ?a ?b)"), Err(SearchError::Unusable)));
     assert_eq!(cb.saturate(&SaturationLimits::default()).unwrap_err(), SaturateError::Unusable);
+}
+
+#[test]
+fn saturate_keeps_the_materialization_setting() {
+    let mut cb = code_base_with(SUM_AND_TWO, CAnalysis { materialize_constants: true });
+    cb.saturate(&SaturationLimits::default()).unwrap();
+    let matches = cb.search_expr("(add ?a ?b)").unwrap();
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].spans.len(), 2, "{:?}", matches[0].spans);
 }

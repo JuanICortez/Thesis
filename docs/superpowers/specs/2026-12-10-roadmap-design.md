@@ -146,21 +146,21 @@ string list give the same graph.
 written in the other form of an equivalence, and a malformed rule file exits with
 an error naming the rule.
 
-### 2. Analysis flag
+### 2. Analysis flag (DONE 2026-12-12)
 
-`CAnalysis { const_folding: bool }`, default `true`. `make` returns `None` for the
-constant when off, so `modify` never unions a constant. Spans are always
-computed; `Data` keeps its type. `CodeBase::load` takes the setting; the CLI gets
-`--no-const-fold`.
+Decided in `docs/adr/0001-constants-are-known-not-materialized.md`:
+`CAnalysis { materialize_constants: bool }`, default `false`. Constant values are
+always known (rule conditions need them); the flag only controls whether `modify`
+adds `Num(n)` and unions it with the class. `CodeBase::load_with` takes the
+analysis, the CLI opts in with `--materialize-constants`. Spans are always computed.
 
-**Constraint on item 3:** with folding off, `compile_pattern` must not evaluate a
-pattern's ground sub-expressions, or the pattern would match a constant the
-e-graph never learned.
+**Constraint on item 3:** a ground pattern (no variables, such as `2` or
+`(add 1 1)`) is evaluated and matched by constant value through `CAnalysis`'s
+`Option<i64>`; structural patterns match by node structure. First version: whole
+ground patterns only, not ground sub-terms.
 
-**Tests.** Load one source both ways: `1 + 1` and `2` share a class with folding,
-and do not without it; spans identical either way.
-
-**Done when:** the flag works end to end and one test pins each behaviour.
+**Tests.** `1 + 1` and `2` share a class only with the flag on, and the constant is
+known either way; `(add ?a ?b)` returns the sum's span alone by default.
 
 ### 3. `compile_pattern`
 
@@ -188,10 +188,9 @@ Built in three steps, each usable alone:
   enclosing function; wildcard callees (`_(x)`) wait on the fork change, which is
   the first thing to do in this step.
 
-**Open, settle with this item:** whether a pattern's ground sub-expressions are
-evaluated so `(add 1 1)` matches `2` by constant value through `CAnalysis`'s
-`Option<i64>`, and whether the fork's `Pattern` can express a constant-value
-match.
+**Settled by ADR 0001:** whole ground patterns are evaluated and matched by constant
+value. **Still open:** ground sub-terms inside a larger pattern need the fork's
+`Pattern` to express a constant-value match.
 
 **Done when:** each of A, B, C has tests on C-source patterns, including that a
 pattern is normalized (`x += 1` matches `x = x + 1`) and that distinct wildcards

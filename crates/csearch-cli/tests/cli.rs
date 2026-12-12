@@ -91,3 +91,19 @@ fn stmts_with_a_file_but_no_tokens_is_a_usage_error() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("--stmts"));
 }
+
+const SUM_AND_TWO: &str = "void f(int c, int d) {\n    c = 1 + 1;\n    d = 2;\n}\n";
+
+#[test]
+fn constants_stay_separate_from_their_sum_by_default() {
+    let out = cli(&["-e", SUM_AND_TWO, "(add ?a ?b)"]);
+    assert!(out.status.success());
+    assert_eq!(stdout(&out), "1 match\n2 |     c = 1 + 1;\n");
+}
+
+#[test]
+fn materialize_constants_adds_the_value_to_the_sum() {
+    let out = cli(&["--materialize-constants", "-e", SUM_AND_TWO, "(add ?a ?b)"]);
+    assert!(out.status.success());
+    assert_eq!(stdout(&out), "1 match\n2 |     c = 1 + 1;\n3 |     d = 2;\n");
+}
