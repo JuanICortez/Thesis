@@ -1,0 +1,63 @@
+use super::*;
+
+fn slot(compiled: &CompiledPattern, name: &str) -> String {
+    compiled
+        .binders
+        .iter()
+        .find(|(_, identifier)| identifier == name)
+        .map(|(slot, _)| slot.clone())
+        .unwrap_or_else(|| panic!("no binder for {name}: {:?}", compiled.binders))
+}
+
+fn expr(fragment: &str) -> CompiledPattern {
+    compile_expr_pattern(fragment).expect(fragment)
+}
+
+#[test]
+fn two_distinct_identifiers_give_an_add_of_two_slots() {
+    let compiled = expr("__w0 + __w1");
+    let (s0, s1) = (slot(&compiled, "__w0"), slot(&compiled, "__w1"));
+    assert_ne!(s0, s1);
+    assert_eq!(compiled.items, [format!("(add (var {s0}) (var {s1}))")]);
+}
+
+#[test]
+fn a_repeated_identifier_gives_the_same_slot_twice() {
+    let compiled = expr("__w0 + __w0");
+    let s = slot(&compiled, "__w0");
+    assert_eq!(compiled.items, [format!("(add (var {s}) (var {s}))")]);
+    assert_eq!(compiled.binders.len(), 1);
+}
+
+#[test]
+fn a_ground_expression_stays_structural_and_has_a_constant() {
+    let sum = expr("1 + 1");
+    assert_eq!(sum.items, ["(add 1 1)"]);
+    assert_eq!(sum.constant, Some(2));
+    assert!(sum.binders.is_empty());
+    assert_eq!(expr("(1 + 1) * 3").constant, Some(6));
+    assert_eq!(expr("1 / 0").constant, None);
+}
+
+#[test]
+fn a_fragment_with_an_identifier_has_no_constant() {
+    assert_eq!(expr("__w0 + 1").constant, None);
+}
+
+#[test]
+fn a_fragment_cannot_escape_the_wrapper() {
+    assert!(compile_expr_pattern("1; } int g() { return 2").is_err());
+    assert!(compile_expr_pattern("1; } int __pat() { return 2").is_err());
+}
+
+#[test]
+fn invalid_c_is_an_error_not_a_panic() {
+    assert!(compile_expr_pattern("+ + (").is_err());
+    assert!(compile_expr_pattern("").is_err());
+}
+
+#[test]
+fn an_overflowing_literal_is_an_error() {
+    let result = compile_expr_pattern("99999999999999999999");
+    assert!(matches!(result, Err(PatternError::Unlowerable(_))), "{result:?}");
+}
