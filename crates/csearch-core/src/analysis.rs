@@ -8,9 +8,11 @@ use crate::lang::CSubset;
 // #[derive(Default, Clone)]
 // struct SpanAnalysis;
 
-// Combination of both Analysis
+/// Constant values and source spans per e-class; `materialize_constants` also adds each known constant as a `Num` node.
 #[derive(Default, Clone)]
-pub struct CAnalysis;
+pub struct CAnalysis {
+    pub materialize_constants: bool,
+}
 
 impl Analysis<CSubset> for CAnalysis {
     type Data = (Option<i64>, SmallHashSet<Span>);
@@ -55,11 +57,49 @@ impl Analysis<CSubset> for CAnalysis {
     }
 
     fn modify(eg: &mut EGraph<CSubset, Self>, id: Id) {
+        if !eg.analysis.materialize_constants {
+            return;
+        }
         let value = eg.analysis_data(id).0;
         if let Some(n) = value {
             let added = eg.add(CSubset::Num(n));
             let this = eg.mk_identity_applied_id(id);
             eg.union(&added, &this);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use slotted_egraphs::RecExpr;
+
+    use super::*;
+
+    fn add(eg: &mut EGraph<CSubset, CAnalysis>, text: &str) -> slotted_egraphs::AppliedId {
+        eg.add_expr(RecExpr::<CSubset>::parse(text).unwrap())
+    }
+
+    #[test]
+    fn constants_are_known_but_not_unioned_by_default() {
+        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
+        let sum = add(&mut eg, "(add 1 1)");
+        let two = add(&mut eg, "2");
+        assert_eq!(eg.analysis_data(sum.id).0, Some(2));
+        assert!(!eg.eq(&sum, &two));
+    }
+
+    #[test]
+    fn materializing_unions_the_constant_with_the_expression() {
+        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis { materialize_constants: true });
+        let sum = add(&mut eg, "(add 1 1)");
+        let two = add(&mut eg, "2");
+        assert!(eg.eq(&sum, &two));
+    }
+
+    #[test]
+    fn nested_arithmetic_is_known_without_materializing() {
+        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
+        let expr = add(&mut eg, "(mul (add 1 1) 3)");
+        assert_eq!(eg.analysis_data(expr.id).0, Some(6));
     }
 }

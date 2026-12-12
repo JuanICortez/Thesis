@@ -53,7 +53,7 @@ pub struct CodeBase {
 impl CodeBase {
     /// Adds the unit's expression to a fresh e-graph, recording each node's span.
     pub fn load(unit: LoweredUnit) -> CodeBase {
-        let mut egraph = EGraph::new(CAnalysis);
+        let mut egraph = EGraph::new(CAnalysis::default());
         let root = add_with_spans(&mut egraph, unit.expr, &unit.spans);
         CodeBase {
             egraph,

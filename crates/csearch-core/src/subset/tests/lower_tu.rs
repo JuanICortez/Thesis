@@ -100,7 +100,7 @@ fn an_empty_source_is_an_empty_unit() {
 fn two_identical_functions_are_two_elements() {
     let lowered = unit_of("int f(void) { return 0; } int f(void) { return 0; }");
     assert_unit_without_order(&lowered, 2);
-    let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis);
+    let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
     let root = eg.add_expr(lowered.expr);
     let kept = eg
         .enodes_applied(&root)
@@ -115,7 +115,7 @@ fn two_identical_functions_are_two_elements() {
 #[test]
 fn functions_with_equal_bodies_share_a_body_class() {
     let lowered = unit_of("int f(int a) { return a + 1; } int g(int b) { return b + 1; }");
-    let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis);
+    let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
     let fns: Vec<_> = lowered
         .expr
         .children

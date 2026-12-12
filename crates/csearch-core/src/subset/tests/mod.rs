@@ -85,7 +85,7 @@ fn pairs(re: &RecExpr<CSubset>) -> BTreeSet<(usize, usize)> {
 }
 
 fn add_all(srcs: &[&str]) -> (EGraph<CSubset, CAnalysis>, Vec<slotted_egraphs::AppliedId>) {
-    let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis);
+    let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
     let ids = srcs
         .iter()
         .map(|src| {
@@ -97,7 +97,7 @@ fn add_all(srcs: &[&str]) -> (EGraph<CSubset, CAnalysis>, Vec<slotted_egraphs::A
 }
 
 fn add_bodies(srcs: &[&str]) -> (EGraph<CSubset, CAnalysis>, Vec<slotted_egraphs::AppliedId>) {
-    let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis);
+    let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
     let ids = srcs
         .iter()
         .map(|src| {
