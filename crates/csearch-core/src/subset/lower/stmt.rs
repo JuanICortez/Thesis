@@ -1,11 +1,11 @@
 //! Lowering of CAst statements, bodies and functions.
 
-use slotted_egraphs::{MultiBind, PartialOrder, Symbol};
+use slotted_egraphs::{MultiBind, PartialOrder, Slot, Symbol};
 
 use super::build::{assemble, placeholder, Lowered, Names};
 use super::expr::lower_expression;
 use super::UnsupportedError;
-use crate::cast::{Compound, Function, Statement, StmtKind};
+use crate::cast::{Compound, Function, Identifier, Statement, StmtKind};
 use crate::lang::CSubset;
 use crate::span::Span;
 use crate::subset::deps::{dependencies_of, Dependencies};
@@ -19,6 +19,13 @@ fn unsupported(kind: &str, span: Span) -> UnsupportedError {
 
 /// Lowers `function` into an `Fn` over its `Body`, with a `SpanTree` of the same shape.
 pub fn lower_function(function: &Function) -> Result<Lowered, UnsupportedError> {
+    lower_function_named(function).map(|(lowered, _)| lowered)
+}
+
+/// Like `lower_function`, also returning each name the function used with its slot, in first-use order.
+pub fn lower_function_named(
+    function: &Function,
+) -> Result<(Lowered, Vec<(Slot, Identifier)>), UnsupportedError> {
     let mut names = Names::new();
     for param in &function.params {
         names.slot(param);
@@ -26,7 +33,7 @@ pub fn lower_function(function: &Function) -> Result<Lowered, UnsupportedError> 
     let dependencies = dependencies_of(function);
     let body = lower_body(&function.body, &dependencies, &mut names, true)?;
     let node = CSubset::Fn(Symbol::from(function.name.0.as_str()), placeholder());
-    Ok(assemble(node, function.span, vec![body]))
+    Ok((assemble(node, function.span, vec![body]), names.binders()))
 }
 
 /// Lowers a compound into a `Body` whose order is `dependencies.order`.
