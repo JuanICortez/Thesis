@@ -1,0 +1,23 @@
+[
+  {
+    "name": "mul-two",
+    "lhs": "(mul ?a 2)",
+    "rhs": "(add ?a ?a)"
+  },
+  {
+    "name": "gt-lt",
+    "lhs": "(gt ?a ?b)",
+    "rhs": "(lt ?b ?a)"
+  },
+  {
+    "name": "mul-zero",
+    "lhs": "(mul ?a 0)",
+    "rhs": "0"
+  },
+  {
+    "name": "cancel",
+    "lhs": "(div (mul ?a ?b) ?b)",
+    "rhs": "(add ?a 0)",
+    "when": { "condition": "nonzero", "args": ["b"] }
+  }
+]
