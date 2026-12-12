@@ -121,3 +121,31 @@ fn compound_statements_are_rejected() {
 fn a_statement_fragment_cannot_escape_the_wrapper() {
     assert!(compile_stmts_pattern("__w0 = 1; } int g() { return 2;").is_err());
 }
+
+#[test]
+fn a_missing_paren_is_a_syntax_error() {
+    let result = compile_expr_pattern("(1");
+    assert!(matches!(result, Err(PatternError::Syntax(_))), "{result:?}");
+}
+
+#[test]
+fn a_stray_keyword_is_a_syntax_error() {
+    let result = compile_stmts_pattern("x = 1; else");
+    assert!(matches!(result, Err(PatternError::Syntax(_))), "{result:?}");
+}
+
+#[test]
+fn an_unlowerable_expression_reports_offsets_inside_the_fragment() {
+    match compile_expr_pattern("x = 1") {
+        Err(PatternError::Unlowerable(message)) => assert!(message.contains("0..5"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_unlowerable_statement_reports_offsets_inside_the_fragment() {
+    match compile_stmts_pattern("__w0 = 1; goto done;") {
+        Err(PatternError::Unlowerable(message)) => assert!(message.contains("10..20"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+}

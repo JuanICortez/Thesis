@@ -3,11 +3,13 @@
 use std::fmt;
 
 use slotted_egraphs::{EGraph, RecExpr};
+use treecparser::{parse, Mode};
 
 use crate::analysis::CAnalysis;
 use crate::cast::ItemKind;
 use crate::lang::CSubset;
 use crate::normalize::normalize;
+use crate::span::Span;
 use crate::subset::lower_function_named;
 use crate::translate::build_translation_unit;
 
@@ -25,6 +27,8 @@ pub struct CompiledPattern {
 /// Why a fragment could not be compiled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PatternError {
+    /// The fragment is not valid C; holds the parser's message and its offset in the fragment.
+    Syntax(String),
     /// The wrapped source was not exactly one function.
     NotOneFunction,
     /// The wrapped function could not be lowered; holds the reason.
@@ -38,6 +42,7 @@ pub enum PatternError {
 impl fmt::Display for PatternError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            PatternError::Syntax(reason) => write!(f, "the fragment is not valid C: {reason}"),
             PatternError::NotOneFunction => write!(f, "the fragment is not a single expression or statement list"),
             PatternError::Unlowerable(reason) => write!(f, "the fragment cannot be lowered: {reason}"),
             PatternError::WrongShape(reason) => write!(f, "the fragment has an unexpected shape: {reason}"),
@@ -46,9 +51,28 @@ impl fmt::Display for PatternError {
     }
 }
 
-/// Translates, normalizes and lowers `source`, which must hold one function, and returns its body elements and binders.
-fn lower_wrapped(source: &str) -> Result<(Vec<RecExpr<CSubset>>, Vec<(String, String)>), PatternError> {
-    let unit = normalize(build_translation_unit(source));
+/// Rewrites a span of `prefix + fragment + suffix` as `start..end` offsets inside `fragment`.
+fn within(span: Span, prefix: &str, fragment: &str) -> String {
+    let shift = |offset: usize| offset.saturating_sub(prefix.len()).min(fragment.len());
+    format!("{}..{}", shift(span.start), shift(span.end))
+}
+
+/// Wraps `fragment` between `prefix` and `suffix` into one function, then translates, normalizes and lowers it.
+/// Returns that function's body elements and its binders.
+fn lower_wrapped(
+    prefix: &str,
+    fragment: &str,
+    suffix: &str,
+) -> Result<(Vec<RecExpr<CSubset>>, Vec<(String, String)>), PatternError> {
+    let source = format!("{prefix}{fragment}{suffix}");
+    if let Err(error) = parse(&source, Mode::Strict) {
+        let reason = error.diagnostics.first().map_or_else(String::new, |d| {
+            let at = within(Span::new(d.span.start, d.span.end), prefix, fragment);
+            format!("{} at {at}", d.message)
+        });
+        return Err(PatternError::Syntax(reason));
+    }
+    let unit = normalize(build_translation_unit(&source));
     let function = match unit.items.as_slice() {
         [item] => match &item.kind {
             ItemKind::Function(function) => function,
@@ -56,8 +80,10 @@ fn lower_wrapped(source: &str) -> Result<(Vec<RecExpr<CSubset>>, Vec<(String, St
         },
         _ => return Err(PatternError::NotOneFunction),
     };
-    let ((lowered, _spans), binders) =
-        lower_function_named(function).map_err(|error| PatternError::Unlowerable(format!("{error:?}")))?;
+    let ((lowered, _spans), binders) = lower_function_named(function).map_err(|error| {
+        let at = within(error.span, prefix, fragment);
+        PatternError::Unlowerable(format!("unsupported {} at {at}", error.kind))
+    })?;
     let body = lowered
         .children
         .into_iter()
@@ -80,7 +106,7 @@ fn evaluate(expr: &RecExpr<CSubset>) -> Option<i64> {
 
 /// Compiles the C expression `fragment` into one printed pattern.
 pub fn compile_expr_pattern(fragment: &str) -> Result<CompiledPattern, PatternError> {
-    let (elements, binders) = lower_wrapped(&format!("int __pat() {{ return {fragment}; }}"))?;
+    let (elements, binders) = lower_wrapped("int __pat() { return ", fragment, "; }")?;
     let [statement] = <[RecExpr<CSubset>; 1]>::try_from(elements)
         .map_err(|_| PatternError::WrongShape("expected one return statement".to_string()))?;
     let expr = match (&statement.node, <[RecExpr<CSubset>; 1]>::try_from(statement.children)) {
@@ -107,7 +133,7 @@ fn compound_name(node: &CSubset) -> Option<&'static str> {
 
 /// Compiles the C statement list `fragment` into one printed pattern per top-level statement.
 pub fn compile_stmts_pattern(fragment: &str) -> Result<CompiledPattern, PatternError> {
-    let (elements, binders) = lower_wrapped(&format!("void __pat() {{ {fragment} }}"))?;
+    let (elements, binders) = lower_wrapped("void __pat() { ", fragment, " }")?;
     if let Some(name) = elements.iter().find_map(|element| compound_name(&element.node)) {
         return Err(PatternError::Compound(name.to_string()));
     }
