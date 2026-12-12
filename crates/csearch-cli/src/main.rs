@@ -35,6 +35,10 @@ struct Cli {
     #[arg(long, default_value_t = SaturationLimits::default().time_limit.as_secs())]
     time_limit: u64,
 
+    /// Union each known constant with its expression, so a sum and its value share spans.
+    #[arg(long)]
+    materialize_constants: bool,
+
     /// `[FILE] PATTERN...` (FILE is omitted when `--expr` is used).
     #[arg(required = true, num_args = 1..)]
     rest: Vec<String>,
@@ -49,6 +53,7 @@ fn resolve(cli: Cli) -> Result<(String, Query, Options), String> {
             iter_limit: cli.iter_limit,
             time_limit: Duration::from_secs(cli.time_limit),
         },
+        materialize_constants: cli.materialize_constants,
     };
     let (source, patterns) = match cli.expr {
         Some(code) => {

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use csearch_core::analysis::CAnalysis;
 use csearch_core::codebase::{CodeBase, SaturationLimits, StopReason};
 use csearch_core::normalize::normalize;
 use csearch_core::span::Span;
@@ -51,11 +52,12 @@ pub enum Query {
     Stmts(Vec<String>),
 }
 
-/// Rule files and saturation limits for a search; no rule files means no saturation.
+/// Rule files, saturation limits and analysis settings for a search; no rule files means no saturation.
 #[derive(Default)]
 pub struct Options {
     pub rule_files: Vec<PathBuf>,
     pub limits: SaturationLimits,
+    pub materialize_constants: bool,
 }
 
 /// The text a search prints: matches for stdout, the load report for stderr.
@@ -72,7 +74,8 @@ pub fn run(src: &str, query: &Query, options: &Options) -> Result<Outcome, Strin
         .iter()
         .map(|s| format!("skipped {:?}: {:?}\n", s.name, s.error))
         .collect();
-    let mut code_base = CodeBase::load(unit);
+    let analysis = CAnalysis { materialize_constants: options.materialize_constants };
+    let mut code_base = CodeBase::load_with(unit, analysis);
 
     if !options.rule_files.is_empty() {
         for file in &options.rule_files {
@@ -275,5 +278,20 @@ mod tests {
     #[test]
     fn render_rows_pads_the_number_to_the_width() {
         assert_eq!(render_rows(&[(3, "x")], 3), "  3 | x\n");
+    }
+
+    const SUM_AND_TWO: &str = "void f(int c, int d) {\n    c = 1 + 1;\n    d = 2;\n}\n";
+
+    #[test]
+    fn a_sum_and_its_value_print_separately_by_default() {
+        let out = run(SUM_AND_TWO, &expr("(add ?a ?b)"), &Options::default()).unwrap();
+        assert_eq!(out.stdout, "1 match\n2 |     c = 1 + 1;\n");
+    }
+
+    #[test]
+    fn materializing_constants_prints_the_value_with_the_sum() {
+        let options = Options { materialize_constants: true, ..Options::default() };
+        let out = run(SUM_AND_TWO, &expr("(add ?a ?b)"), &options).unwrap();
+        assert_eq!(out.stdout, "1 match\n2 |     c = 1 + 1;\n3 |     d = 2;\n");
     }
 }
