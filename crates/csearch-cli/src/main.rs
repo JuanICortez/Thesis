@@ -3,7 +3,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use csearch_cli::{run, Query};
+use std::time::Duration;
+
+use csearch_cli::{run, Options, Query};
+use csearch_core::codebase::SaturationLimits;
 
 /// Searches a C program for an S-expression pattern and prints the matching lines.
 #[derive(Parser)]
@@ -16,13 +19,37 @@ struct Cli {
     #[arg(long)]
     stmts: bool,
 
+    /// JSON file of rewrite rules; repeat the flag for several files.
+    #[arg(long = "rules", value_name = "FILE")]
+    rules: Vec<PathBuf>,
+
+    /// Stop saturating once the e-graph holds this many nodes.
+    #[arg(long, default_value_t = SaturationLimits::default().node_limit)]
+    node_limit: usize,
+
+    /// Stop saturating after this many iterations.
+    #[arg(long, default_value_t = SaturationLimits::default().iter_limit)]
+    iter_limit: usize,
+
+    /// Stop saturating after this many seconds.
+    #[arg(long, default_value_t = SaturationLimits::default().time_limit.as_secs())]
+    time_limit: u64,
+
     /// `[FILE] PATTERN...` (FILE is omitted when `--expr` is used).
     #[arg(required = true, num_args = 1..)]
     rest: Vec<String>,
 }
 
-/// Turns the parsed arguments into the C source text and the query to run on it.
-fn resolve(cli: Cli) -> Result<(String, Query), String> {
+/// Turns the parsed arguments into the C source text, the query and the rule options.
+fn resolve(cli: Cli) -> Result<(String, Query, Options), String> {
+    let options = Options {
+        rule_files: cli.rules.clone(),
+        limits: SaturationLimits {
+            node_limit: cli.node_limit,
+            iter_limit: cli.iter_limit,
+            time_limit: Duration::from_secs(cli.time_limit),
+        },
+    };
     let (source, patterns) = match cli.expr {
         Some(code) => {
             if let Some(file) = cli.rest.iter().find(|arg| PathBuf::from(arg).is_file()) {
@@ -49,11 +76,11 @@ fn resolve(cli: Cli) -> Result<(String, Query), String> {
             Err(_) => return Err("expected exactly one pattern (use --stmts for several)".into()),
         }
     };
-    Ok((source, query))
+    Ok((source, query, options))
 }
 
 fn main() -> ExitCode {
-    let result = resolve(Cli::parse()).and_then(|(source, query)| run(&source, &query));
+    let result = resolve(Cli::parse()).and_then(|(source, query, options)| run(&source, &query, &options));
     match result {
         Ok(outcome) => {
             eprint!("{}", outcome.stderr);

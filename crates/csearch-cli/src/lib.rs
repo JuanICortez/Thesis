@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
-use csearch_core::codebase::CodeBase;
+use csearch_core::codebase::{CodeBase, SaturationLimits, StopReason};
 use csearch_core::normalize::normalize;
 use csearch_core::span::Span;
 use csearch_core::subset::lower_translation_unit;
@@ -50,6 +51,13 @@ pub enum Query {
     Stmts(Vec<String>),
 }
 
+/// Rule files and saturation limits for a search; no rule files means no saturation.
+#[derive(Default)]
+pub struct Options {
+    pub rule_files: Vec<PathBuf>,
+    pub limits: SaturationLimits,
+}
+
 /// The text a search prints: matches for stdout, the load report for stderr.
 pub struct Outcome {
     pub stdout: String,
@@ -57,14 +65,27 @@ pub struct Outcome {
 }
 
 /// Loads `src`, runs `query` against it, and renders the matching lines and the load report.
-pub fn run(src: &str, query: &Query) -> Result<Outcome, String> {
+pub fn run(src: &str, query: &Query, options: &Options) -> Result<Outcome, String> {
     let unit = lower_translation_unit(&normalize(build_translation_unit(src)));
-    let stderr: String = unit
+    let mut stderr: String = unit
         .skipped
         .iter()
         .map(|s| format!("skipped {:?}: {:?}\n", s.name, s.error))
         .collect();
-    let code_base = CodeBase::load(unit);
+    let mut code_base = CodeBase::load(unit);
+
+    if !options.rule_files.is_empty() {
+        for file in &options.rule_files {
+            code_base.add_rules_file(file).map_err(|e| e.to_string())?;
+        }
+        let report = code_base.saturate(&options.limits).map_err(|e| e.to_string())?;
+        if !matches!(report.stop_reason, StopReason::Saturated) {
+            stderr.push_str(&format!(
+                "warning: saturation stopped at {:?} after {} iterations ({} nodes); matches may be missing\n",
+                report.stop_reason, report.iterations, report.egraph_nodes
+            ));
+        }
+    }
 
     let span_groups: Vec<Vec<Span>> = match query {
         Query::Expr(pattern) => code_base
@@ -83,6 +104,9 @@ pub fn run(src: &str, query: &Query) -> Result<Outcome, String> {
                 .collect()
         }
     };
+
+    // A match with no written code has no line to show.
+    let span_groups: Vec<Vec<Span>> = span_groups.into_iter().filter(|spans| !spans.is_empty()).collect();
 
     let width = src.lines().count().max(1).to_string().len();
     let noun = if span_groups.len() == 1 { "match" } else { "matches" };
@@ -106,19 +130,19 @@ mod tests {
 
     #[test]
     fn an_expression_match_prints_its_line() {
-        let out = run(SAMPLE, &expr("(add ?a ?b)")).unwrap();
+        let out = run(SAMPLE, &expr("(add ?a ?b)"), &Options::default()).unwrap();
         assert_eq!(out.stdout, "1 match\n3 |     c = a + b;\n");
     }
 
     #[test]
     fn no_match_prints_zero_matches() {
-        assert_eq!(run(SAMPLE, &expr("(sub ?a ?b)")).unwrap().stdout, "0 matches\n");
+        assert_eq!(run(SAMPLE, &expr("(sub ?a ?b)"), &Options::default()).unwrap().stdout, "0 matches\n");
     }
 
     #[test]
     fn a_statement_pattern_prints_each_token_line() {
         let tokens = ["...", "(assign ?l ?r)", "..."].map(String::from).to_vec();
-        let out = run(SAMPLE, &Query::Stmts(tokens)).unwrap();
+        let out = run(SAMPLE, &Query::Stmts(tokens), &Options::default()).unwrap();
         assert!(out.stdout.contains("c = a + b;"), "{}", out.stdout);
     }
 
@@ -128,21 +152,70 @@ mod tests {
         let tokens = ["(assign ?l ?r)", "(assign ?m (add ?x ?y))"]
             .map(String::from)
             .to_vec();
-        let out = run(src, &Query::Stmts(tokens)).unwrap();
+        let out = run(src, &Query::Stmts(tokens), &Options::default()).unwrap();
         assert_eq!(out.stdout, "1 match\n2 |     c = a;\n3 |     d = c + 1;\n");
     }
 
     #[test]
     fn a_malformed_pattern_is_an_error_not_a_panic() {
-        assert!(run(SAMPLE, &expr("(add ?a")).is_err());
+        assert!(run(SAMPLE, &expr("(add ?a"), &Options::default()).is_err());
     }
 
     #[test]
     fn an_unlowerable_item_is_reported_on_stderr_and_the_rest_still_searches() {
         let src = "int g;\nint f(int a, int b) { return a + b; }\n";
-        let out = run(src, &expr("(add ?a ?b)")).unwrap();
+        let out = run(src, &expr("(add ?a ?b)"), &Options::default()).unwrap();
         assert!(!out.stderr.is_empty());
         assert!(out.stdout.starts_with("1 match"), "{}", out.stdout);
+    }
+
+    const DOUBLE: &str = "int f(int x) {\n    return x * 2;\n}\n";
+    const MUL_TWO: &str =
+        r#"[{"name": "mul-two", "lhs": "(mul ?a 2)", "rhs": "(add ?a ?a)"}]"#;
+
+    fn with_rules(name: &str, json: &str) -> Options {
+        std::fs::create_dir_all(".tmp").unwrap();
+        let path = PathBuf::from(format!(".tmp/cli-{name}.json"));
+        std::fs::write(&path, json).unwrap();
+        Options { rule_files: vec![path], ..Options::default() }
+    }
+
+    #[test]
+    fn a_rule_makes_the_other_form_match() {
+        let options = with_rules("mul-two", MUL_TWO);
+        let out = run(DOUBLE, &expr("(add ?a ?b)"), &options).unwrap();
+        assert_eq!(out.stdout, "1 match\n2 |     return x * 2;\n");
+    }
+
+    #[test]
+    fn without_rules_the_other_form_does_not_match() {
+        let out = run(DOUBLE, &expr("(add ?a ?b)"), &Options::default()).unwrap();
+        assert_eq!(out.stdout, "0 matches\n");
+    }
+
+    #[test]
+    fn a_malformed_rule_is_an_error_naming_the_rule() {
+        let json = r#"[{"name": "oops", "lhs": "(mul ?a 2)", "rhs": "(add ?a ?z)"}]"#;
+        let error = run(DOUBLE, &expr("(add ?a ?b)"), &with_rules("oops", json)).err().unwrap();
+        assert!(error.contains("oops"), "{error}");
+    }
+
+    #[test]
+    fn a_match_made_only_by_a_rule_has_no_line_and_is_not_counted() {
+        let json = r#"[{"name": "m", "lhs": "(mul ?a 2)", "rhs": "(add (add ?a 0) ?a)"}]"#;
+        let out = run(DOUBLE, &expr("(add ?p 0)"), &with_rules("spanless", json)).unwrap();
+        assert_eq!(out.stdout, "0 matches\n");
+    }
+
+    #[test]
+    fn a_limit_stop_warns_on_stderr_and_still_prints_matches() {
+        let json = r#"[{"name": "grow", "lhs": "(add ?a ?b)", "rhs": "(add ?a (add ?b 0))"}]"#;
+        let mut options = with_rules("grow", json);
+        options.limits.node_limit = 100;
+        options.limits.iter_limit = 10_000;
+        let out = run(SAMPLE, &expr("(add ?a ?b)"), &options).unwrap();
+        assert!(out.stderr.contains("warning: saturation stopped"), "{}", out.stderr);
+        assert!(!out.stdout.starts_with("0 matches"), "{}", out.stdout);
     }
 
     fn span_of(src: &str, needle: &str) -> Span {

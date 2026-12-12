@@ -1,19 +1,24 @@
 //! A loaded translation unit that patterns are searched against.
 
 mod pattern;
+mod rules;
+mod saturate;
 mod search;
 
 #[cfg(test)]
 mod tests;
 
-use slotted_egraphs::{AppliedId, EGraph, Language, PoMatch, RecExpr};
+use slotted_egraphs::{AppliedId, EGraph, Language, PoMatch, RecExpr, Rewrite};
 
 use crate::analysis::CAnalysis;
 use crate::lang::CSubset;
 use crate::span::{Span, SpanTree};
 use crate::subset::{LoweredUnit, Skipped};
 
+pub use crate::rewrite::{RuleError, RuleSpec, When};
 pub use pattern::SearchError;
+pub use saturate::{SaturateError, SaturationLimits};
+pub use slotted_egraphs::{Report, StopReason};
 pub use search::{Match, StatementMatch};
 
 /// Inserts `expr` into `egraph` and records each node's span from `tree` in its e-class.
@@ -40,6 +45,9 @@ pub struct CodeBase {
     pub skipped: Vec<Skipped>,
     pub lowered: usize,
     pub seen: usize,
+    rules: Vec<Rewrite<CSubset, CAnalysis>>,
+    rule_names: Vec<String>,
+    usable: bool,
 }
 
 impl CodeBase {
@@ -53,6 +61,9 @@ impl CodeBase {
             skipped: unit.skipped,
             lowered: unit.lowered,
             seen: unit.seen,
+            rules: Vec::new(),
+            rule_names: Vec::new(),
+            usable: true,
         }
     }
 
