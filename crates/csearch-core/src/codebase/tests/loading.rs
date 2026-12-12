@@ -58,3 +58,21 @@ fn a_repeated_constant_collects_every_occurrence() {
     assert!(spans.iter().all(|s| s.slice(src) == "1"));
     assert!(spans[0] < spans[1]);
 }
+
+#[test]
+fn a_sum_and_its_value_are_separate_matches_by_default() {
+    let cb = code_base(SUM_AND_TWO);
+    let matches = cb.search_expr("(add ?a ?b)").unwrap();
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].spans, vec![span_of(SUM_AND_TWO, "1 + 1")]);
+}
+
+#[test]
+fn materializing_merges_the_value_into_the_sum() {
+    let cb = code_base_with(SUM_AND_TWO, CAnalysis { materialize_constants: true });
+    let matches = cb.search_expr("(add ?a ?b)").unwrap();
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0].spans.len(), 2, "{:?}", matches[0].spans);
+    assert!(matches[0].spans.contains(&span_of(SUM_AND_TWO, "1 + 1")));
+    assert!(matches[0].spans.contains(&span_of(SUM_AND_TWO, "2")));
+}

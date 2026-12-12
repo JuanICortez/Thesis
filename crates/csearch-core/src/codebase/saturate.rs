@@ -51,8 +51,9 @@ impl CodeBase {
         if !self.usable {
             return Err(SaturateError::Unusable);
         }
-        let egraph = std::mem::replace(&mut self.egraph, EGraph::new(CAnalysis::default()));
-        let mut runner = Runner::<CSubset, CAnalysis>::new(CAnalysis::default())
+        let analysis = self.egraph.analysis.clone();
+        let egraph = std::mem::replace(&mut self.egraph, EGraph::new(analysis.clone()));
+        let mut runner = Runner::<CSubset, CAnalysis>::new(analysis)
             .with_egraph(egraph)
             .with_node_limit(limits.node_limit)
             .with_iter_limit(limits.iter_limit)
