@@ -38,7 +38,10 @@ impl std::fmt::Display for SaturateError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SaturateError::UnsoundRule(message) => {
-                write!(f, "a rule is unsound (it equated different constants): {message}")
+                write!(
+                    f,
+                    "a rule is unsound (it equated different constants): {message}"
+                )
             }
             SaturateError::Unusable => write!(f, "an earlier saturation was abandoned"),
         }
@@ -52,12 +55,8 @@ impl CodeBase {
             return Err(SaturateError::Unusable);
         }
         let analysis = self.egraph.analysis.clone();
-        let egraph = std::mem::replace(&mut self.egraph, EGraph::new(analysis.clone()));
-        let mut runner = Runner::<CSubset, CAnalysis>::new(analysis)
-            .with_egraph(egraph)
-            .with_node_limit(limits.node_limit)
-            .with_iter_limit(limits.iter_limit)
-            .with_time_limit(limits.time_limit);
+        let egraph = std::mem::replace(&mut self.egraph, EGraph::new(analysis));
+        let mut runner = create_runner(egraph, limits);
         let rules = &self.rules;
         // An unsound rule makes `CAnalysis::merge` assert; the e-graph is lost with the panic.
         let outcome = catch_unwind(AssertUnwindSafe(|| {
@@ -75,6 +74,18 @@ impl CodeBase {
             }
         }
     }
+}
+
+/// Builds a runner over egraph that stops at the given limits.
+fn create_runner(
+    egraph: EGraph<CSubset, CAnalysis>,
+    limits: &SaturationLimits,
+) -> Runner<CSubset, CAnalysis> {
+    Runner::<CSubset, CAnalysis>::new(egraph.analysis.clone())
+        .with_egraph(egraph)
+        .with_node_limit(limits.node_limit)
+        .with_iter_limit(limits.iter_limit)
+        .with_time_limit(limits.time_limit)
 }
 
 /// Extracts the text of a panic payload, which is a `&str` or a `String` for `panic!` and `assert!`.
