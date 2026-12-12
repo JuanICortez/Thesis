@@ -90,3 +90,27 @@ fn a_repeated_variable_needs_the_same_class() {
 fn an_empty_unit_has_no_matches() {
     assert!(code_base("").search_expr("(add ?a ?b)").unwrap().is_empty());
 }
+
+fn constant_spans(cb: &CodeBase, value: i64) -> Vec<Span> {
+    cb.search_constant(value)
+        .unwrap()
+        .into_iter()
+        .flat_map(|m| m.spans)
+        .collect()
+}
+
+#[test]
+fn a_constant_search_returns_the_sum_and_the_literal() {
+    for analysis in [CAnalysis::default(), CAnalysis { materialize_constants: true }] {
+        let cb = code_base_with(SUM_AND_TWO, analysis.clone());
+        let spans = constant_spans(&cb, 2);
+        assert!(spans.contains(&span_of(SUM_AND_TWO, "1 + 1")), "{spans:?}");
+        assert!(spans.contains(&span_of(SUM_AND_TWO, "2")), "{spans:?}");
+    }
+}
+
+#[test]
+fn a_value_nobody_computes_returns_nothing() {
+    let cb = code_base(SUM_AND_TWO);
+    assert!(cb.search_constant(99).unwrap().is_empty());
+}

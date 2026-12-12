@@ -42,6 +42,21 @@ impl CodeBase {
             .collect())
     }
 
+    /// Finds every e-class whose constant value is `value`, whether or not a `Num` node was added for it.
+    pub fn search_constant(&self, value: i64) -> Result<Vec<Match>, SearchError> {
+        self.ensure_usable()?;
+        Ok(self
+            .egraph
+            .ids()
+            .into_iter()
+            .filter(|&id| self.egraph.analysis_data(id).0 == Some(value))
+            .map(|id| Match {
+                subst: Subst::default(),
+                spans: self.spans_of(&self.egraph.mk_identity_applied_id(id)),
+            })
+            .collect())
+    }
+
     /// Finds every `Body` whose whole statement order matches `tokens`.
     pub fn search_statements(&self, tokens: &[&str]) -> Result<Vec<StatementMatch>, SearchError> {
         self.ensure_usable()?;
