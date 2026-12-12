@@ -1,0 +1,12 @@
+//! User rewrite rules: plain-data specs, validated and compiled into fork rewrites.
+
+mod compile;
+mod conditions;
+mod error;
+mod spec;
+mod tags;
+
+pub use error::{RuleError, RuleErrorKind, Side};
+pub use spec::{parse_rules_json, RuleSpec, When};
+
+pub(crate) use compile::compile_rule;

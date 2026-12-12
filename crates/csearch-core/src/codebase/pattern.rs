@@ -6,6 +6,8 @@ use slotted_egraphs::{PartialOrder, Pattern, PoToken};
 pub enum SearchError {
     /// The pattern text did not parse; holds the parser's message.
     Pattern(String),
+    /// A saturation was abandoned, so there is no e-graph left to search.
+    Unusable,
 }
 
 /// Parses `text`, rejecting empty, unbalanced or substitution input the fork would panic on.

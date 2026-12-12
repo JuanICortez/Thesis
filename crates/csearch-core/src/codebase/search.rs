@@ -20,8 +20,18 @@ pub struct StatementMatch {
 }
 
 impl CodeBase {
+    /// Fails with `Unusable` once a saturation has been abandoned.
+    fn ensure_usable(&self) -> Result<(), SearchError> {
+        if self.usable {
+            Ok(())
+        } else {
+            Err(SearchError::Unusable)
+        }
+    }
+
     /// Finds every e-class holding a node that matches the S-expression `pattern`.
     pub fn search_expr(&self, pattern: &str) -> Result<Vec<Match>, SearchError> {
+        self.ensure_usable()?;
         let pattern = parse_pattern(pattern)?;
         Ok(ematch_all_with_roots(&self.egraph, &pattern)
             .into_iter()
@@ -34,6 +44,7 @@ impl CodeBase {
 
     /// Finds every `Body` whose whole statement order matches `tokens`.
     pub fn search_statements(&self, tokens: &[&str]) -> Result<Vec<StatementMatch>, SearchError> {
+        self.ensure_usable()?;
         let searcher = PoSearcher {
             pattern: statement_tokens(tokens)?,
             get_po: body_order,
