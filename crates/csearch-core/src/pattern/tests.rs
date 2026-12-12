@@ -61,3 +61,63 @@ fn an_overflowing_literal_is_an_error() {
     let result = compile_expr_pattern("99999999999999999999");
     assert!(matches!(result, Err(PatternError::Unlowerable(_))), "{result:?}");
 }
+
+fn stmts(fragment: &str) -> CompiledPattern {
+    compile_stmts_pattern(fragment).expect(fragment)
+}
+
+#[test]
+fn statements_come_back_in_order_with_the_marker() {
+    let compiled = stmts("__a = __w0; __ellipsis(); return __a;");
+    let (a, w) = (slot(&compiled, "__a"), slot(&compiled, "__w0"));
+    assert_eq!(
+        compiled.items,
+        [
+            format!("(assign (var {a}) (var {w}))"),
+            "(call __ellipsis)".to_string(),
+            format!("(return (var {a}))"),
+        ]
+    );
+    assert!(compiled.items.iter().all(|item| !item.contains('<')));
+    assert_eq!(compiled.constant, None);
+}
+
+#[test]
+fn compound_assignment_matches_its_expansion() {
+    let generic = |fragment: &str| {
+        let compiled = stmts(fragment);
+        let s = slot(&compiled, "__w0");
+        compiled.items.iter().map(|item| item.replace(&s, "S")).collect::<Vec<_>>()
+    };
+    assert_eq!(generic("__w0 += 1;"), generic("__w0 = __w0 + 1;"));
+}
+
+#[test]
+fn a_postfix_increment_is_one_statement() {
+    assert_eq!(stmts("__w0++;").items.len(), 1);
+}
+
+#[test]
+fn adjacent_markers_are_two_items() {
+    assert_eq!(stmts("__w0++; __ellipsis(); __ellipsis();").items.len(), 3);
+}
+
+#[test]
+fn compound_statements_are_rejected() {
+    for fragment in [
+        "if (__w0) { __w0 = 1; }",
+        "while (__w0) { __w0--; }",
+        "for (;;) { }",
+    ] {
+        let result = compile_stmts_pattern(fragment);
+        assert!(
+            matches!(&result, Err(PatternError::Compound(name)) if !name.is_empty()),
+            "{fragment}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn a_statement_fragment_cannot_escape_the_wrapper() {
+    assert!(compile_stmts_pattern("__w0 = 1; } int g() { return 2;").is_err());
+}
