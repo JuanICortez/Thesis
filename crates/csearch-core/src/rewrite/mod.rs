@@ -5,6 +5,8 @@ mod conditions;
 mod error;
 mod spec;
 mod tags;
+#[cfg(test)]
+mod tests;
 
 pub use error::{RuleError, RuleErrorKind, Side};
 pub use spec::{parse_rules_json, RuleSpec, When};
