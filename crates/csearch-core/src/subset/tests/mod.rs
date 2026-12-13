@@ -28,6 +28,8 @@ mod lower_body;
 
 mod lower_fn;
 
+mod binders;
+
 fn expression(src: &str) -> Expression {
     let source = format!("int f(int x, int y) {{ return {src}; }}");
     let unit = build_translation_unit(&source);

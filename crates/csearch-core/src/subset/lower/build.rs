@@ -37,6 +37,16 @@ impl Names {
     pub(in crate::subset) fn slots(&self) -> Vec<Slot> {
         self.order.clone()
     }
+
+    /// Every name seen so far with its slot, in first-use order.
+    pub(in crate::subset) fn binders(&self) -> Vec<(Slot, Identifier)> {
+        let by_slot: HashMap<Slot, &Identifier> =
+            self.slots.iter().map(|(name, slot)| (*slot, name)).collect();
+        self.order
+            .iter()
+            .map(|slot| (*slot, by_slot[slot].clone()))
+            .collect()
+    }
 }
 
 pub(in crate::subset) type Lowered = (RecExpr<CSubset>, SpanTree);

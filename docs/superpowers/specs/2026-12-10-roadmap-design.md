@@ -154,31 +154,24 @@ always known (rule conditions need them); the flag only controls whether `modify
 adds `Num(n)` and unions it with the class. `CodeBase::load_with` takes the
 analysis, the CLI opts in with `--materialize-constants`. Spans are always computed.
 
-**Constraint on item 3:** a ground pattern (no variables, such as `2` or
-`(add 1 1)`) is evaluated and matched by constant value through `CAnalysis`'s
-`Option<i64>`; structural patterns match by node structure. First version: whole
-ground patterns only, not ground sub-terms.
+**Patterns and values:** patterns always match by node structure. A user who wants `2`
+to match `1 + 1` turns materialization on. Value matching was dropped 2026-12-12.
 
 **Tests.** `1 + 1` and `2` share a class only with the flag on, and the constant is
 known either way; `(add ?a ?b)` returns the sum's span alone by default.
 
 ### 3. `compile_pattern`
 
-```rust
-compile_pattern(c_source: &str, wildcards: &[&str], named: &[&str]) -> Result<Pattern, PatternError>
-```
+**Steps A and B (DONE 2026-12-12), design in
+`docs/superpowers/specs/2026-12-12-compile-pattern-design.md`.** The signature below was
+replaced: Python resolves wildcards into reserved C identifiers and keeps `...` as a marker
+statement; Rust (`compile_expr_pattern`, `compile_stmts_pattern`) wraps, normalizes, lowers
+and unwraps the fragment, returning printed items, slot-to-identifier binders; for an
+expression, nothing more; Python substitutes `(var $slot)` by `?name`. Compound statements in a statement fragment are
+rejected for now.
 
-Parses the C (wrapped in a dummy function when it is an expression or statement
-list), translates and normalizes it like real code, then lowers in a pattern
-mode: each name in `wildcards` becomes a fresh variable (so `_ + _` does not force
-equal sides), each name in `named` becomes a shared variable (`?a + ?a` does).
+**Step C (whole function), still to design:**
 
-Built in three steps, each usable alone:
-
-- **A. One expression:** `_ + 2`, `?a + ?b`.
-- **B. Statement sequences:** `...` between statements, via a marker statement
-  (the reserved callee name is Rust's to choose); builds the `search_statements`
-  token list.
 - **C. Whole function:** `int _(...) { ... _ = _ + _ ... }`. Types are ignored.
   The `(...)` parameter list is accepted and ignored: parameters are bound flat
   with locals, so the e-graph cannot tell them apart. A literal function name
@@ -188,13 +181,7 @@ Built in three steps, each usable alone:
   enclosing function; wildcard callees (`_(x)`) wait on the fork change, which is
   the first thing to do in this step.
 
-**Settled by ADR 0001:** whole ground patterns are evaluated and matched by constant
-value. **Still open:** ground sub-terms inside a larger pattern need the fork's
-`Pattern` to express a constant-value match.
-
-**Done when:** each of A, B, C has tests on C-source patterns, including that a
-pattern is normalized (`x += 1` matches `x = x + 1`) and that distinct wildcards
-do not unify.
+**Still open:** `...` nested inside compound statements.
 
 ### 4. Python bindings
 

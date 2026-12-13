@@ -177,3 +177,4 @@ fn saturate_keeps_the_materialization_setting() {
     assert_eq!(matches.len(), 1);
     assert_eq!(matches[0].spans.len(), 2, "{:?}", matches[0].spans);
 }
+
