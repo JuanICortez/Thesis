@@ -5,7 +5,8 @@ edition = "2021"
 
 [dependencies]
 csearch-core = { path = "../csearch-core" }
-pyo3 = { version = "0.21", features = ["extension-module"] }
+pyo3 = { version = "0.30", features = ["abi3-py39"] }
 
 [lib]
+name = "_native"
 crate-type = ["cdylib"]

@@ -185,25 +185,9 @@ rejected for now.
 
 ### 4. Python bindings
 
-Thin PyO3 layer (update the deprecated `&PyModule` signature; maturin build).
-One function per stage taking plain data, and a handle type for each artifact:
-
-```python
-cast  = csearch.translate(c_source)             # stage 1; printable as C or a dump
-cast  = csearch.normalize(cast)                 # stage 2
-unit  = csearch.lower(cast)                     # stage 3; carries the skipped report
-code  = csearch.load(unit, const_folding=True)
-code.add_rules(rules)                           # list[str] or a path
-code.saturate(node_limit=.., iter_limit=.., time_limit=..)
-pat   = csearch.compile_pattern(c_source, wildcards, named)
-spans = code.search(pat)                        # list of Span
-```
-
-Errors surface as Python exceptions carrying the Rust error text. No Python
-callbacks into Rust analyses.
-
-**Done when:** the sequence above runs from a Python test and returns the same
-spans the Rust CLI prints for the same input.
+Designed and built 2026-12-13; see `2026-12-13-python-bindings-design.md`. The
+sketch originally here predates the rule format, the analysis flag and
+`compile_*_pattern`.
 
 ### 5. Python front end
 
