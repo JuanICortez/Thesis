@@ -24,11 +24,10 @@ def test_a_rule_makes_the_rewritten_form_searchable_after_saturation():
     assert (cb.rule_count, matched_text(cb)) == (1, ["x * 2"])
 
 
-def test_rules_load_from_json_text_and_from_a_file(tmp_path):
+def test_rules_load_from_a_file_given_as_a_path_or_a_string(tmp_path):
     path = tmp_path / "rules.json"
     path.write_text(json.dumps([MUL_TWO]))
     for add in (
-        lambda cb: cb.add_rules_json(json.dumps([MUL_TWO])),
         lambda cb: cb.add_rules_file(path),
         lambda cb: cb.add_rules_file(str(path)),
     ):

@@ -7,7 +7,7 @@ name = "csearch"
 description = "Semantic code search for C using e-graphs"
 version = "0.1.0"
 authors = [
-    { name = "csearch", email = "juan.cortez@eclypsium.com" }
+    { name = "csearch", email = "jicortez97@gmail.com" }
 ]
 requires-python = ">=3.9"
 

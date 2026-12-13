@@ -34,7 +34,8 @@ surface syntax (`_`, `?a`, `...`); Rust owns the pipeline.
 
 ```python
 cb = csearch.CodeBase.from_source(src, materialize_constants=False)
-cb.add_rules(rules)            # list[dict] (RuleSpec fields), or a path / JSON str via add_rules_file/json
+cb.add_rules(rules)            # list[dict] (RuleSpec fields)
+cb.add_rules_file(path)        # JSON file holding a list of rules
 report = cb.saturate(node_limit=100_000, iter_limit=30, time_limit=60.0)
 pat = csearch.compile_expr_pattern("a + b")     # CompiledPattern(items, binders)
 pat = csearch.compile_stmts_pattern("x = 1;")

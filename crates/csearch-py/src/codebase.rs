@@ -75,11 +75,6 @@ impl PyCodeBase {
         rules::add_rules(self, rules)
     }
 
-    /// Adds the rules of a JSON array of rule objects, all or none.
-    fn add_rules_json(&mut self, text: &str) -> PyResult<()> {
-        self.inner.add_rules_json(text).map_err(errors::rule)
-    }
-
     /// Reads the JSON file at `path` and adds its rules.
     fn add_rules_file(&mut self, path: PathBuf) -> PyResult<()> {
         self.inner.add_rules_file(&path).map_err(errors::rule)
