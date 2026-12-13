@@ -37,24 +37,18 @@ and `nonzero` (`rewrite/conditions.rs`): they read the same `Option<i64>`, so
    when `false`, `modify` neither adds `Num(n)` nor unions anything. The default is
    `false`. The CLI exposes it as an opt-in (the roadmap's `--no-const-fold` becomes
    the default behaviour; the opt-in flag name is chosen in the plan).
-3. Patterns are split by whether they contain variables:
-   - **Structural** (contain `?x` or wildcards, such as `(add ?a ?b)`) match by node
-     structure, so only classes that really contain that node match.
-   - **Ground** (no variables, such as `2` or `(add 1 1)`) are evaluated and match **by
-     value**: every class whose analysis constant equals the result matches, so `2` and
-     `(add 1 1)` both return the spans of `2` and of `1 + 1`.
-4. Value matching is implemented in item 3 (`compile_pattern`), not here. In its first
-   version it applies to a **whole** ground pattern only. Ground sub-terms inside a
-   larger pattern, such as `(mul (add 1 1) ?x)`, are not value-matched: the fork's
-   `Pattern` cannot express "any class with constant c", so that needs fork work and is
-   deferred.
+3. Patterns always match by node structure. There is no value-matching search: a user
+   who wants `2` to find `1 + 1` turns materialization on. (An earlier draft added a
+   `search_constant` and a `constant` field on `CompiledPattern` for ground patterns;
+   removed 2026-12-12 by Juan as unneeded now. It may return if a use appears; it would
+   scan `EGraph::ids()` for classes whose analysis constant equals a value.)
 
 ## Consequences
 
-- `(add ?a ?b)` returns only written sums; `2` and `(add 1 1)` return both the literal
-  and the sum. These two behaviours no longer pull against each other.
-- Until item 3 lands, with the default setting a search for the literal `2` returns only
-  `2`, not `1 + 1`. This is accepted as a temporary gap.
+- `(add ?a ?b)` returns only written sums by default; with materialization on, a search
+  for `2` also returns `1 + 1`, at the price of the span pollution described above.
+- With the default setting a search for the literal `2` returns only `2`, not `1 + 1`.
+  This is accepted: the pattern is not concerned with values.
 - Tests that expect `1 + 1` and `2` to share a class must turn materialization on.
 - A rewrite rule cannot replace materialization: a `PatternApplier` cannot compute
   `a + b`, and a custom applier that did would union `Num` into the class and bring the

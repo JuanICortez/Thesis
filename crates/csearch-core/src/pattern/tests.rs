@@ -30,18 +30,10 @@ fn a_repeated_identifier_gives_the_same_slot_twice() {
 }
 
 #[test]
-fn a_ground_expression_stays_structural_and_has_a_constant() {
+fn a_ground_expression_stays_structural() {
     let sum = expr("1 + 1");
     assert_eq!(sum.items, ["(add 1 1)"]);
-    assert_eq!(sum.constant, Some(2));
     assert!(sum.binders.is_empty());
-    assert_eq!(expr("(1 + 1) * 3").constant, Some(6));
-    assert_eq!(expr("1 / 0").constant, None);
-}
-
-#[test]
-fn a_fragment_with_an_identifier_has_no_constant() {
-    assert_eq!(expr("__w0 + 1").constant, None);
 }
 
 #[test]
@@ -79,7 +71,6 @@ fn statements_come_back_in_order_with_the_marker() {
         ]
     );
     assert!(compiled.items.iter().all(|item| !item.contains('<')));
-    assert_eq!(compiled.constant, None);
 }
 
 #[test]

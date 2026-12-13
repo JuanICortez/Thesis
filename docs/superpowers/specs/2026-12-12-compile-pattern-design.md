@@ -1,5 +1,8 @@
 # Design: `compile_pattern` (roadmap item 3, steps A and B)
 
+> **Superseded 2026-12-12 (Juan):** `search_constant` and `CompiledPattern.constant` were removed; patterns match by structure only and a user wanting `2` to find `1 + 1` turns materialization on. Sections below that mention them describe the removed design. See ADR 0001.
+
+
 _2026-12-12. Follows `2026-12-10-roadmap-design.md` (item 3) and
 `docs/adr/0001-constants-are-known-not-materialized.md`. Step C (whole functions,
 wildcard function or callee names) is a later plan._

@@ -2,10 +2,9 @@
 
 use std::fmt;
 
-use slotted_egraphs::{EGraph, RecExpr};
+use slotted_egraphs::RecExpr;
 use treecparser::{parse, Mode};
 
-use crate::analysis::CAnalysis;
 use crate::cast::ItemKind;
 use crate::lang::CSubset;
 use crate::normalize::normalize;
@@ -20,8 +19,6 @@ pub struct CompiledPattern {
     pub items: Vec<String>,
     /// Pairs of (printed slot, source identifier) for every identifier the fragment used.
     pub binders: Vec<(String, String)>,
-    /// The value of an expression fragment that uses no identifiers and folds to an integer.
-    pub constant: Option<i64>,
 }
 
 /// Why a fragment could not be compiled.
@@ -97,13 +94,6 @@ fn lower_wrapped(
     Ok((body.children, binders))
 }
 
-/// Evaluates `expr` with the analysis' constant folding, in a scratch e-graph.
-fn evaluate(expr: &RecExpr<CSubset>) -> Option<i64> {
-    let mut egraph = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
-    let id = egraph.add_expr(expr.clone());
-    egraph.analysis_data(id.id).0
-}
-
 /// Compiles the C expression `fragment` into one printed pattern.
 pub fn compile_expr_pattern(fragment: &str) -> Result<CompiledPattern, PatternError> {
     let (elements, binders) = lower_wrapped("int __pat() { return ", fragment, "; }")?;
@@ -113,11 +103,9 @@ pub fn compile_expr_pattern(fragment: &str) -> Result<CompiledPattern, PatternEr
         (CSubset::Return(_), Ok([expr])) => expr,
         _ => return Err(PatternError::WrongShape("expected a return with a value".to_string())),
     };
-    let constant = if binders.is_empty() { evaluate(&expr) } else { None };
     Ok(CompiledPattern {
         items: vec![expr.to_string()],
         binders,
-        constant,
     })
 }
 
@@ -140,7 +128,6 @@ pub fn compile_stmts_pattern(fragment: &str) -> Result<CompiledPattern, PatternE
     Ok(CompiledPattern {
         items: elements.iter().map(ToString::to_string).collect(),
         binders,
-        constant: None,
     })
 }
 

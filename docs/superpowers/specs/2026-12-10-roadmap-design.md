@@ -154,10 +154,8 @@ always known (rule conditions need them); the flag only controls whether `modify
 adds `Num(n)` and unions it with the class. `CodeBase::load_with` takes the
 analysis, the CLI opts in with `--materialize-constants`. Spans are always computed.
 
-**Constraint on item 3:** a ground pattern (no variables, such as `2` or
-`(add 1 1)`) is evaluated and matched by constant value through `CAnalysis`'s
-`Option<i64>`; structural patterns match by node structure. First version: whole
-ground patterns only, not ground sub-terms.
+**Patterns and values:** patterns always match by node structure. A user who wants `2`
+to match `1 + 1` turns materialization on. Value matching was dropped 2026-12-12.
 
 **Tests.** `1 + 1` and `2` share a class only with the flag on, and the constant is
 known either way; `(add ?a ?b)` returns the sum's span alone by default.
@@ -168,9 +166,8 @@ known either way; `(add ?a ?b)` returns the sum's span alone by default.
 `docs/superpowers/specs/2026-12-12-compile-pattern-design.md`.** The signature below was
 replaced: Python resolves wildcards into reserved C identifiers and keeps `...` as a marker
 statement; Rust (`compile_expr_pattern`, `compile_stmts_pattern`) wraps, normalizes, lowers
-and unwraps the fragment, returning printed items, slot-to-identifier binders and, for an
-expression, its constant; Python substitutes `(var $slot)` by `?name`. `CodeBase::search_constant`
-matches ground patterns by value (ADR 0001). Compound statements in a statement fragment are
+and unwraps the fragment, returning printed items, slot-to-identifier binders; for an
+expression, nothing more; Python substitutes `(var $slot)` by `?name`. Compound statements in a statement fragment are
 rejected for now.
 
 **Step C (whole function), still to design:**
@@ -184,8 +181,7 @@ rejected for now.
   enclosing function; wildcard callees (`_(x)`) wait on the fork change, which is
   the first thing to do in this step.
 
-**Still open:** ground sub-terms inside a larger pattern need the fork's `Pattern` to
-express a constant-value match; `...` nested inside compound statements.
+**Still open:** `...` nested inside compound statements.
 
 ### 4. Python bindings
 

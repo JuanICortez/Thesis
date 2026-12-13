@@ -178,12 +178,3 @@ fn saturate_keeps_the_materialization_setting() {
     assert_eq!(matches[0].spans.len(), 2, "{:?}", matches[0].spans);
 }
 
-#[test]
-fn search_constant_fails_once_the_codebase_is_unusable() {
-    let mut cb = with_rules(
-        "int f() { return 1 + 2; }",
-        &[RuleSpec::new("bad", "(add ?a ?b)", "?a")],
-    );
-    cb.saturate(&SaturationLimits::default()).unwrap_err();
-    assert!(matches!(cb.search_constant(3), Err(SearchError::Unusable)));
-}

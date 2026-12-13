@@ -1,5 +1,8 @@
 # compile_pattern (steps A and B) Implementation Plan
 
+> **Superseded 2026-12-12 (Juan):** `search_constant` and `CompiledPattern.constant` were removed; patterns match by structure only and a user wanting `2` to find `1 + 1` turns materialization on. Sections below that mention them describe the removed design. See ADR 0001.
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let Python turn a valid C fragment into the S-expression patterns `search_expr` / `search_statements` take, and let a fully ground expression be searched by constant value.
