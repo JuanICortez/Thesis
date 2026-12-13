@@ -5,6 +5,7 @@ use csearch_core::translate::build_translation_unit;
 use pyo3::prelude::*;
 
 use crate::offsets::CharOffsets;
+use crate::search::{self, PyMatch, PyStatementMatch};
 
 /// A C source loaded into an e-graph, ready for rules and searches.
 #[pyclass(name = "CodeBase", unsendable)]
@@ -52,5 +53,15 @@ impl PyCodeBase {
     #[getter]
     fn rule_count(&self) -> usize {
         self.inner.rule_count()
+    }
+
+    /// Finds every e-class holding a node that matches the S-expression `pattern`.
+    fn search_expr(&self, pattern: &str) -> PyResult<Vec<PyMatch>> {
+        search::expr(self, pattern)
+    }
+
+    /// Finds every body whose whole statement order matches the pattern `items`.
+    fn search_statements(&self, items: Vec<String>) -> PyResult<Vec<PyStatementMatch>> {
+        search::statements(self, &items)
     }
 }
