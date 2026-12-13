@@ -1,11 +1,8 @@
 use pyo3::prelude::*;
 
-/// PyO3 bindings for csearch-core
+/// The native half of the `csearch` package.
 #[pymodule]
-fn csearch(_py: Python, m: &PyModule) -> PyResult<()> {
+fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", "0.1.0")?;
-
-    // TODO: Expose CodeBase, Match, Location classes
-
     Ok(())
 }
