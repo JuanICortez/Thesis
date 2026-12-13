@@ -1,16 +1,17 @@
 //! Compiles C fragments into the printed patterns that `search_expr` and `search_statements` take.
 
-use std::fmt;
+mod error;
+mod wrap;
 
 use slotted_egraphs::RecExpr;
-use treecparser::{parse, Mode};
 
-use crate::cast::ItemKind;
 use crate::lang::CSubset;
-use crate::normalize::normalize;
-use crate::span::Span;
-use crate::subset::lower_function_named;
-use crate::translate::build_translation_unit;
+use wrap::lower_wrapped;
+
+pub use error::PatternError;
+
+#[cfg(test)]
+mod tests;
 
 /// A fragment compiled to printed S-expressions.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,79 +20,6 @@ pub struct CompiledPattern {
     pub items: Vec<String>,
     /// Pairs of (printed slot, source identifier) for every identifier the fragment used.
     pub binders: Vec<(String, String)>,
-}
-
-/// Why a fragment could not be compiled.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PatternError {
-    /// The fragment is not valid C; holds the parser's message and its offset in the fragment.
-    Syntax(String),
-    /// The wrapped source was not exactly one function.
-    NotOneFunction,
-    /// The wrapped function could not be lowered; holds the reason.
-    Unlowerable(String),
-    /// The lowered function did not have the shape the wrapper promises.
-    WrongShape(String),
-    /// A statement fragment contained a compound statement; holds its node name.
-    Compound(String),
-}
-
-impl fmt::Display for PatternError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            PatternError::Syntax(reason) => write!(f, "the fragment is not valid C: {reason}"),
-            PatternError::NotOneFunction => write!(f, "the fragment is not a single expression or statement list"),
-            PatternError::Unlowerable(reason) => write!(f, "the fragment cannot be lowered: {reason}"),
-            PatternError::WrongShape(reason) => write!(f, "the fragment has an unexpected shape: {reason}"),
-            PatternError::Compound(kind) => write!(f, "compound statements are not supported yet: {kind}"),
-        }
-    }
-}
-
-/// Rewrites a span of `prefix + fragment + suffix` as `start..end` offsets inside `fragment`.
-fn within(span: Span, prefix: &str, fragment: &str) -> String {
-    let shift = |offset: usize| offset.saturating_sub(prefix.len()).min(fragment.len());
-    format!("{}..{}", shift(span.start), shift(span.end))
-}
-
-/// Wraps `fragment` between `prefix` and `suffix` into one function, then translates, normalizes and lowers it.
-/// Returns that function's body elements and its binders.
-fn lower_wrapped(
-    prefix: &str,
-    fragment: &str,
-    suffix: &str,
-) -> Result<(Vec<RecExpr<CSubset>>, Vec<(String, String)>), PatternError> {
-    let source = format!("{prefix}{fragment}{suffix}");
-    if let Err(error) = parse(&source, Mode::Strict) {
-        let reason = error.diagnostics.first().map_or_else(String::new, |d| {
-            let at = within(Span::new(d.span.start, d.span.end), prefix, fragment);
-            format!("{} at {at}", d.message)
-        });
-        return Err(PatternError::Syntax(reason));
-    }
-    let unit = normalize(build_translation_unit(&source));
-    let function = match unit.items.as_slice() {
-        [item] => match &item.kind {
-            ItemKind::Function(function) => function,
-            _ => return Err(PatternError::NotOneFunction),
-        },
-        _ => return Err(PatternError::NotOneFunction),
-    };
-    let ((lowered, _spans), binders) = lower_function_named(function).map_err(|error| {
-        let at = within(error.span, prefix, fragment);
-        PatternError::Unlowerable(format!("unsupported {} at {at}", error.kind))
-    })?;
-    let body = lowered
-        .children
-        .into_iter()
-        .next()
-        .filter(|body| matches!(body.node, CSubset::Body(_)))
-        .ok_or_else(|| PatternError::WrongShape("the function has no body".to_string()))?;
-    let binders = binders
-        .into_iter()
-        .map(|(slot, name)| (slot.to_string(), name.0))
-        .collect();
-    Ok((body.children, binders))
 }
 
 /// Compiles the C expression `fragment` into one printed pattern.
@@ -130,6 +58,3 @@ pub fn compile_stmts_pattern(fragment: &str) -> Result<CompiledPattern, PatternE
         binders,
     })
 }
-
-#[cfg(test)]
-mod tests;
