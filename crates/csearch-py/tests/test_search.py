@@ -73,3 +73,22 @@ def test_a_malformed_expression_pattern_is_a_search_error(text):
 def test_a_malformed_statement_pattern_is_a_search_error():
     with pytest.raises(csearch.SearchError):
         csearch.CodeBase.from_source(SAMPLE).search_statements(["(assign ?l"])
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "int f() { /* \U0001F600 */ return 1 + 2; }",
+        "int f() {\r\n    return 1 + 2;\r\n}\r\n",
+        "\ufeffint f() { return 1 + 2; }",
+    ],
+)
+def test_spans_slice_back_on_astral_characters_crlf_and_a_bom(src):
+    [match] = csearch.CodeBase.from_source(src).search_expr(ADD)
+    assert texts(src, match.spans) == ["1 + 2"]
+
+
+def test_a_source_where_every_function_is_skipped_has_no_matches():
+    cb = csearch.CodeBase.from_source("int g() { goto end; end: return 1; }")
+    assert cb.lowered == 0 and cb.seen == 1
+    assert cb.search_expr(ADD) == [] and cb.search_statements(["..."]) == []

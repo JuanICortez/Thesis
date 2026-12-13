@@ -65,13 +65,24 @@ def test_a_missing_rule_file_is_a_rule_error(tmp_path):
         csearch.CodeBase.from_source(SRC).add_rules_file(tmp_path / "nope.json")
 
 
-@pytest.mark.parametrize("limits", [{"iter_limit": 1}, {"time_limit": 0.0}, {"node_limit": 1}])
-def test_a_limit_stop_is_reported_and_the_graph_stays_searchable(limits):
+@pytest.mark.parametrize(
+    "limits, reason",
+    [
+        ({"time_limit": 0.0}, "time_limit"),
+        ({"node_limit": 1}, "node_limit"),
+        ({"iter_limit": 0}, "iteration_limit"),
+    ],
+)
+def test_a_limit_stop_names_its_reason_and_the_graph_stays_searchable(limits, reason):
     cb = csearch.CodeBase.from_source(SRC)
     cb.add_rules([MUL_TWO])
-    report = cb.saturate(**limits)
-    assert report.stop_reason in {"saturated", "iteration_limit", "time_limit", "node_limit"}
+    assert cb.saturate(**limits).stop_reason == reason
     cb.search_expr(ADD)
+
+
+def test_a_rule_item_that_is_not_a_dict_is_a_rule_error():
+    with pytest.raises(csearch.RuleError):
+        csearch.CodeBase.from_source(SRC).add_rules(["not a rule"])
 
 
 @pytest.mark.parametrize("seconds", [-1.0, float("nan")])

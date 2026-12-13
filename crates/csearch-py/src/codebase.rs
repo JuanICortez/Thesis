@@ -10,9 +10,10 @@ use pyo3::types::PyList;
 use crate::errors;
 use crate::offsets::CharOffsets;
 use crate::rules::{self, PySaturationReport};
+use crate::stack::on_large_stack;
 use crate::search::{self, PyMatch, PyStatementMatch};
 
-/// A C source loaded into an e-graph, ready for rules and searches.
+/// A C source loaded into an e-graph, ready for rules and searches; usable only on its creating thread.
 #[pyclass(name = "CodeBase", unsendable)]
 pub struct PyCodeBase {
     pub(crate) inner: csearch_core::codebase::CodeBase,
@@ -25,7 +26,8 @@ impl PyCodeBase {
     #[staticmethod]
     #[pyo3(signature = (src, materialize_constants = false))]
     fn from_source(src: &str, materialize_constants: bool) -> PyCodeBase {
-        let unit = lower_translation_unit(&normalize(build_translation_unit(src)));
+        let owned = src.to_string();
+        let unit = on_large_stack(move || lower_translation_unit(&normalize(build_translation_unit(&owned))));
         PyCodeBase {
             inner: csearch_core::codebase::CodeBase::load_with(unit, CAnalysis { materialize_constants }),
             offsets: CharOffsets::new(src),
