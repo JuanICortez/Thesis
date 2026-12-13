@@ -4,7 +4,6 @@ mod offsets;
 mod pattern;
 mod rules;
 mod search;
-mod stack;
 
 use pyo3::prelude::*;
 
