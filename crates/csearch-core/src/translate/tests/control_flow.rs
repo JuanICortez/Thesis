@@ -76,13 +76,12 @@ fn else_if_chains_nest_in_the_else_branch() {
     ));
 }
 
-/// `&&` is not in `BinOp` and deliberately never will be, so `a && b` is an
-/// unmodelled *expression*. That must not cost us the `if` wrapped around
-/// it: the statement still lowers, and the gap is reported at the condition
-/// instead of swallowing both branches.
+/// `%` is not in `BinOp`, so `a % b` is an unmodelled *expression*. That must
+/// not cost us the `if` wrapped around it: the statement still lowers, and
+/// the gap is reported at the condition instead of swallowing both branches.
 #[test]
 fn an_unmodelled_condition_does_not_sink_the_if() {
-    let src = "int f(int a, int b) { if (a && b) { g(1); } else { h(); } }";
+    let src = "int f(int a, int b) { if (a % b) { g(1); } else { h(); } }";
     let unit = lower(src);
 
     let statement = &first_function(&unit).body.statements[0];
@@ -92,7 +91,7 @@ fn an_unmodelled_condition_does_not_sink_the_if() {
         .iter()
         .map(|u| (u.kind.clone(), u.span.slice(src)))
         .collect();
-    assert_eq!(reported, [("BinaryOp".to_string(), "a && b")]);
+    assert_eq!(reported, [("BinaryOp".to_string(), "a % b")]);
 }
 
 #[test]
@@ -310,7 +309,7 @@ fn loops_and_branches_nest_in_each_other() {
 /// understate coverage in the evaluation numbers too.
 #[test]
 fn unsupported_nodes_inside_branches_are_still_reported() {
-    let src = "int f(int a) { if (a) { while (a) { goto end; } } else { g(\"x\"); } }";
+    let src = "int f(int a) { if (a) { while (a) { goto end; } } else { g(2.5); } }";
     let found: Vec<_> = collect_unsupported(&lower(src))
         .iter()
         .map(|u| u.kind.clone())

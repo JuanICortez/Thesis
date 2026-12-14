@@ -277,6 +277,8 @@ fn op_name(op: &BinOp) -> &'static str {
         BinOp::Ge => "Ge",
         BinOp::Eq => "Eq",
         BinOp::Ne => "Ne",
+        BinOp::And => "And",
+        BinOp::Or => "Or",
     }
 }
 

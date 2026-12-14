@@ -21,6 +21,8 @@ fn binary(op: &BinOp, lhs: Lowered, rhs: Lowered, span: Span) -> Lowered {
         BinOp::Ge => CSubset::Ge(l, r),
         BinOp::Eq => CSubset::Eq(l, r),
         BinOp::Ne => CSubset::Ne(l, r),
+        BinOp::And => CSubset::And(l, r),
+        BinOp::Or => CSubset::Or(l, r)
     };
     assemble(node, span, vec![lhs, rhs])
 }

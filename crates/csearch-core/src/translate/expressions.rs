@@ -1,5 +1,8 @@
 //! Expressions and literals.
 
+use std::iter::Peekable;
+use std::str::Chars;
+
 use treecparser::ast::{Kind, Node};
 use treecparser::ops::UnOp;
 
@@ -11,6 +14,47 @@ use crate::cast::{ExprKind, Expression, Identifier};
 /// (`int`, `unsigned long int`, ...) rather than a float, char or string.
 fn is_integer_type(ty: &str) -> bool {
     ty.ends_with("int")
+}
+
+fn simple_escape(c: char) -> Option<char> {
+    let char = match c {
+        c @ ('\\' | '"' | '\'' | '?') => c,
+        'n' => '\n',
+        't' => '\t',
+        'r' => '\r',
+        'a' => '\x07',
+        'b' => '\x08',
+        'f' => '\x0c',
+        'v' => '\x0b',
+        _ => return None,
+    };
+
+    Some(char)
+}
+
+/// Decodes an octal (`\101`, up to 3 digits) or hex (`\x41`, any number of
+/// digits) escape whose first character after the backslash is `first`.
+/// Only ASCII values are accepted: above that the escape is a byte, not a char.
+fn numeric_escape(first: char, rest: &mut Peekable<Chars>) -> Option<char> {
+    let (radix, mut value, mut digits, max_digits) = match first {
+        'x' => (16, 0, 0, usize::MAX),
+        d @ '0'..='7' => (8, d.to_digit(8)?, 1, 3),
+        _ => return None,
+    };
+    while digits < max_digits {
+        let Some(digit) = rest.next_if(|c| c.is_digit(radix)) else {
+            break;
+        };
+        value = value * radix + digit.to_digit(radix)?;
+        if value > 0x7f {
+            return None;
+        }
+        digits += 1;
+    }
+    if digits == 0 {
+        return None;
+    }
+    char::from_u32(value)
 }
 
 impl ASTBuilder {
@@ -41,6 +85,26 @@ impl ASTBuilder {
         i64::from_str_radix(&signed, radix).ok()
     }
 
+    /// Decodes the source text of a string literal (quotes and escapes
+    /// included) into the characters it denotes.
+    /// Returns `None` for anything that cannot be decoded exactly.
+    pub(super) fn parse_string(&self, text: &str) -> Option<String> {
+        let unquoted = text.strip_prefix('"')?.strip_suffix('"')?;
+        let mut result = String::new();
+        let mut characters = unquoted.chars().peekable();
+        while let Some(ch) = characters.next() {
+            if ch == '\\' {
+                let escaped_char = characters.next()?;
+                let decoded = simple_escape(escaped_char)
+                    .or_else(|| numeric_escape(escaped_char, &mut characters))?;
+                result.push(decoded);
+            } else {
+                result.push(ch);
+            }
+        }
+        Some(result)
+    }
+
     pub(super) fn build_expression(&self, node: &Node) -> Expression {
         let kind = self
             .build_expression_kind(node)
@@ -56,6 +120,9 @@ impl ASTBuilder {
             Kind::Id { name } => Some(ExprKind::Variable(Identifier(name.clone()))),
             Kind::Constant { ty, value } if is_integer_type(ty) => {
                 Some(ExprKind::Int(self.parse_integer(value, false)?))
+            }
+            Kind::Constant { ty, value } if ty == "string" => {
+                Some(ExprKind::String(self.parse_string(value)?))
             }
             // `-1` is a sign applied to the literal that starts right after it.
             // Anything further away is a real unary expression.

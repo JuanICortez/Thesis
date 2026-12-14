@@ -183,3 +183,12 @@ fn a_substitution_in_a_side_is_a_shape_error() {
         );
     }
 }
+
+#[test]
+fn a_rule_over_body_compiles() {
+    let spec = rule(
+        "(if ?c (body (if ?d ?t (body))) (body))",
+        "(if (and ?c ?d) ?t (body))",
+    );
+    assert!(compile_rule(&spec).is_ok());
+}

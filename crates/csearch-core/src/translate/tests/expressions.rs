@@ -3,10 +3,11 @@
 use super::reported_kinds;
 use super::{first_function, lower};
 use crate::cast::*;
+use crate::translate::ASTBuilder;
 
 #[test]
 fn unmodelled_expressions_become_unsupported() {
-    let unit = lower(r#"int f() { return "hi"; }"#);
+    let unit = lower("int f() { return 1.5; }");
     match &first_function(&unit).body.statements[0].kind {
         StmtKind::Return(Some(e)) => assert!(matches!(
             &e.kind,
@@ -14,6 +15,121 @@ fn unmodelled_expressions_become_unsupported() {
         )),
         other => panic!("expected Return, got {other:?}"),
     }
+}
+
+/// The value of `return <literal>;` in a one-statement function.
+fn returned(literal: &str) -> ExprKind {
+    let unit = lower(&format!("int f() {{ return {literal}; }}"));
+    match &first_function(&unit).body.statements[0].kind {
+        StmtKind::Return(Some(e)) => e.kind.clone(),
+        other => panic!("expected Return, got {other:?}"),
+    }
+}
+
+fn decode(literal: &str) -> Option<String> {
+    ASTBuilder.parse_string(literal)
+}
+
+#[test]
+fn a_string_literal_lowers_to_a_string() {
+    assert!(matches!(returned(r#""hi""#), ExprKind::String(s) if s == "hi"));
+}
+
+#[test]
+fn adjacent_string_literals_are_one_string() {
+    assert!(matches!(returned(r#""a" "b""#), ExprKind::String(s) if s == "ab"));
+}
+
+#[test]
+fn simple_escapes_decode_to_the_characters_they_denote() {
+    let cases = [
+        (r#""a\nb""#, "a\nb"),
+        (r#""\t\r""#, "\t\r"),
+        (r#""\\""#, "\\"),
+        (r#""\"""#, "\""),
+        (r#""\'\?""#, "'?"),
+        (r#""\a\b\f\v""#, "\x07\x08\x0c\x0b"),
+    ];
+    for (literal, expected) in cases {
+        assert_eq!(decode(literal).as_deref(), Some(expected), "{literal}");
+    }
+}
+
+#[test]
+fn an_unknown_or_dangling_escape_is_not_decoded() {
+    assert_eq!(decode(r#""a\qb""#), None);
+    assert_eq!(decode(r#""a\u00e9""#), None);
+    // The body ends in a backslash once the quotes are stripped.
+    assert_eq!(decode(r#""a\""#), None);
+}
+
+#[test]
+fn prefixed_string_literals_stay_unsupported() {
+    for literal in [r#"L"x""#, r#"u"x""#, r#"U"x""#, r#"u8"x""#] {
+        assert!(
+            matches!(returned(literal), ExprKind::Unsupported { .. }),
+            "{literal}"
+        );
+    }
+}
+
+#[test]
+fn numeric_escapes_decode_when_they_are_ascii() {
+    assert_eq!(decode(r#""a\x41""#).as_deref(), Some("aA"));
+    assert_eq!(decode(r#""\101""#).as_deref(), Some("A"));
+    assert_eq!(decode(r#""\x41""#), decode(r#""A""#));
+}
+
+#[test]
+fn numeric_escapes_above_ascii_are_not_decoded() {
+    // `\xe9` is one byte in C, not the character `é`.
+    assert_eq!(decode(r#""\xe9""#), None);
+    assert_eq!(decode(r#""\351""#), None);
+}
+
+#[test]
+fn a_nul_escape_decodes_to_a_nul_character() {
+    assert_eq!(decode(r#""a\0b""#).as_deref(), Some("a\0b"));
+    assert_eq!(decode(r#""\000""#).as_deref(), Some("\0"));
+}
+
+#[test]
+fn octal_escapes_take_at_most_three_digits() {
+    assert_eq!(decode(r#""\1011""#).as_deref(), Some("A1"));
+    assert_eq!(decode(r#""\0001""#).as_deref(), Some("\u{0}1"));
+}
+
+#[test]
+fn hex_escapes_take_every_following_digit() {
+    // `\x41b` is the single value 0x41b, which is not ASCII.
+    assert_eq!(decode(r#""\x41b""#), None);
+    assert_eq!(decode(r#""\x41g""#).as_deref(), Some("Ag"));
+    assert_eq!(decode(r#""\x0041""#).as_deref(), Some("A"));
+    assert_eq!(decode(r#""\x""#), None);
+    assert_eq!(decode(r#""\xg""#), None);
+}
+
+#[test]
+fn a_nul_followed_by_a_digit_survives_a_round_trip() {
+    let src = r#"int f() { return "a\0001"; }"#;
+    let printed = crate::cast::print(&lower(src)).expect("printable");
+    assert!(printed.contains(r#""a\0001""#), "{printed}");
+    assert!(matches!(returned(r#""a\0001""#), ExprKind::String(s) if s == "a\u{0}1"));
+}
+
+#[test]
+fn a_printed_string_decodes_back_to_itself() {
+    let src = r#"int f() { return "a\n\t\"b\\"; }"#;
+    let printed = crate::cast::print(&lower(src)).expect("printable");
+    let again = lower(&printed);
+    let value = |unit: &TranslationUnit| match &first_function(unit).body.statements[0].kind {
+        StmtKind::Return(Some(e)) => e.kind.clone(),
+        other => panic!("expected Return, got {other:?}"),
+    };
+    assert!(
+        matches!((value(&lower(src)), value(&again)),
+            (ExprKind::String(a), ExprKind::String(b)) if a == b && a == "a\n\t\"b\\")
+    );
 }
 
 #[test]
@@ -58,13 +174,25 @@ fn comparison_operators_lower() {
     }
 }
 
-/// The short-circuit operators stay unmodelled *by decision*, not by
-/// omission — see [`BinOp`]. Modelling them as ordinary binary operators
-/// would claim both operands are always evaluated, which is what makes
-/// `p != 0 && g(p)` safe to write and unsafe to reorder.
 #[test]
-fn short_circuit_and_bitwise_operators_stay_unsupported() {
-    for source_op in ["a && b", "a || b", "a % b", "a & b", "a | b", "a << b"] {
+fn logical_operators_lower() {
+    let cases = [("a && b", BinOp::And), ("a || b", BinOp::Or)];
+
+    for (source_op, expected) in cases {
+        let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
+        match &first_function(&unit).body.statements[0].kind {
+            StmtKind::Return(Some(expression)) => match &expression.kind {
+                ExprKind::BinaryOp { op, .. } => assert_eq!(*op, expected, "for `{source_op}`"),
+                other => panic!("expected BinaryOp for `{source_op}`, got {other:?}"),
+            },
+            other => panic!("expected Return, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn remainder_and_bitwise_operators_stay_unsupported() {
+    for source_op in ["a % b", "a & b", "a | b", "a << b"] {
         let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
         match &first_function(&unit).body.statements[0].kind {
             StmtKind::Return(Some(expression)) => assert!(

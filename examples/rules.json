@@ -1,0 +1,68 @@
+[
+  {
+    "name": "mul-two",
+    "lhs": "(mul ?a 2)",
+    "rhs": "(add ?a ?a)"
+  },
+  {
+    "name": "gt-lt",
+    "lhs": "(gt ?a ?b)",
+    "rhs": "(lt ?b ?a)"
+  },
+  {
+    "name": "mul-zero",
+    "lhs": "(mul ?a 0)",
+    "rhs": "0"
+  },
+  {
+    "name": "cancel",
+    "lhs": "(div (mul ?a ?b) ?b)",
+    "rhs": "?a",
+    "when": {
+      "condition": "nonzero",
+      "args": [
+        "b"
+      ]
+    }
+  },
+  {
+    "name": "sub-to-sum",
+    "lhs": "(sub (sub ?a ?b) 0)",
+    "rhs": "(add ?a ?b)"
+  },
+  {
+    "name": "flip-lt-ge",
+    "lhs": "(if (lt ?a ?b) ?t ?e)",
+    "rhs": "(if (ge ?a ?b) ?e ?t)"
+  },
+  {
+    "name": "flip-ge-lt",
+    "lhs": "(if (ge ?a ?b) ?t ?e)",
+    "rhs": "(if (lt ?a ?b) ?e ?t)"
+  },
+  {
+    "name": "flip-gt-le",
+    "lhs": "(if (gt ?a ?b) ?t ?e)",
+    "rhs": "(if (le ?a ?b) ?e ?t)"
+  },
+  {
+    "name": "flip-le-gt",
+    "lhs": "(if (le ?a ?b) ?t ?e)",
+    "rhs": "(if (gt ?a ?b) ?e ?t)"
+  },
+  {
+    "name": "flip-eq-ne",
+    "lhs": "(if (eq ?a ?b) ?t ?e)",
+    "rhs": "(if (ne ?a ?b) ?e ?t)"
+  },
+  {
+    "name": "flip-ne-eq",
+    "lhs": "(if (ne ?a ?b) ?t ?e)",
+    "rhs": "(if (eq ?a ?b) ?e ?t)"
+  },
+  {
+    "name": "concat-ifs",
+    "lhs": "(if ?cond1 (body (if ?cond2 ?t (body))) (body))",
+    "rhs": "(if (and ?cond1 ?cond2) ?t (body))"
+  }
+]

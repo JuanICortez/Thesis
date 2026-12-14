@@ -175,13 +175,13 @@ fn increment_of_an_unmodelled_target_is_one_local_unsupported() {
 
 #[test]
 fn collect_unsupported_reports_kind_and_span() {
-    let src = "int f() { goto end; return 1 + \"x\"; }";
+    let src = "int f() { goto end; return 1 + 2.5; }";
     let found = collect_unsupported(&lower(src));
     let reported: Vec<_> = found
         .iter()
         .map(|u| (u.kind.as_str(), u.span.slice(src)))
         .collect();
-    assert_eq!(reported, [("Goto", "goto end;"), ("Constant", "\"x\""),]);
+    assert_eq!(reported, [("Goto", "goto end;"), ("Constant", "2.5"),]);
 }
 
 #[test]
