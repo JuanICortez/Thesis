@@ -1,5 +1,19 @@
 use super::*;
 use crate::lang::CSubset;
+use slotted_egraphs::PartialOrder;
+
+/// Lists every `Unit` node in the e-graph.
+fn unit_nodes(cb: &CodeBase) -> Vec<PartialOrder> {
+    cb.egraph
+        .ids()
+        .into_iter()
+        .flat_map(|id| cb.egraph.enodes(id))
+        .filter_map(|n| match n {
+            CSubset::Unit(po) => Some(po),
+            _ => None,
+        })
+        .collect()
+}
 
 #[test]
 fn load_keeps_the_unit_reporting() {
@@ -11,15 +25,9 @@ fn load_keeps_the_unit_reporting() {
 #[test]
 fn load_adds_the_unit_to_the_egraph() {
     let cb = code_base("int f(void) { return 0; }");
-    let nodes = cb
-        .egraph
-        .enodes_applied(&cb.egraph.find_applied_id(&cb.root));
-    let units: Vec<_> = nodes
+    let units: Vec<_> = unit_nodes(&cb)
         .iter()
-        .filter_map(|n| match n {
-            CSubset::Unit(po) => Some(po.elements.len()),
-            _ => None,
-        })
+        .map(|po| po.elements.len())
         .collect();
     assert_eq!(units, vec![1]);
 }
@@ -33,16 +41,7 @@ fn an_empty_source_loads() {
 fn load_records_a_functions_span() {
     let src = "int f(void) { return 0; }";
     let cb = code_base(src);
-    let unit = cb
-        .egraph
-        .enodes_applied(&cb.egraph.find_applied_id(&cb.root));
-    let function = unit
-        .iter()
-        .find_map(|n| match n {
-            CSubset::Unit(po) => po.elements.first().cloned(),
-            _ => None,
-        })
-        .unwrap();
+    let function = unit_nodes(&cb)[0].elements[0].clone();
     let spans = cb.spans_of(&function);
     assert_eq!(spans.len(), 1);
     assert_eq!(spans[0].slice(src), src);

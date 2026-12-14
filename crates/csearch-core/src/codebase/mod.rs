@@ -41,7 +41,6 @@ fn add_with_spans(
 /// A lowered unit held in an e-graph, with the report of what did not lower.
 pub struct CodeBase {
     egraph: EGraph<CSubset, CAnalysis>,
-    root: AppliedId,
     pub skipped: Vec<Skipped>,
     pub lowered: usize,
     pub seen: usize,
@@ -59,10 +58,9 @@ impl CodeBase {
     /// Like `load`, with the given analysis settings.
     pub fn load_with(unit: LoweredUnit, analysis: CAnalysis) -> CodeBase {
         let mut egraph = EGraph::new(analysis);
-        let root = add_with_spans(&mut egraph, unit.expr, &unit.spans);
+        add_with_spans(&mut egraph, unit.expr, &unit.spans);
         CodeBase {
             egraph,
-            root,
             skipped: unit.skipped,
             lowered: unit.lowered,
             seen: unit.seen,
