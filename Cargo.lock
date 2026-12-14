@@ -786,8 +786,6 @@ dependencies = [
 [[package]]
 name = "slotted-egraphs-derive"
 version = "0.0.36"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6295aa3568045187f7fb7f7c7a3afdc932039e71f5a985b3ef0f06efd5bc20ac"
 dependencies = [
  "proc-macro2",
  "quote",
