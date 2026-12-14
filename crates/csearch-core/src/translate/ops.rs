@@ -43,6 +43,8 @@ pub(super) fn binary_op(op: CBinOp) -> Option<BinOp> {
         CBinOp::Ge => Some(BinOp::Ge),
         CBinOp::Eq => Some(BinOp::Eq),
         CBinOp::Ne => Some(BinOp::Ne),
+        CBinOp::And => Some(BinOp::And),
+        CBinOp::Or => Some(BinOp::Or),
         _ => None,
     }
 }

@@ -58,13 +58,25 @@ fn comparison_operators_lower() {
     }
 }
 
-/// The short-circuit operators stay unmodelled *by decision*, not by
-/// omission — see [`BinOp`]. Modelling them as ordinary binary operators
-/// would claim both operands are always evaluated, which is what makes
-/// `p != 0 && g(p)` safe to write and unsafe to reorder.
 #[test]
-fn short_circuit_and_bitwise_operators_stay_unsupported() {
-    for source_op in ["a && b", "a || b", "a % b", "a & b", "a | b", "a << b"] {
+fn logical_operators_lower() {
+    let cases = [("a && b", BinOp::And), ("a || b", BinOp::Or)];
+
+    for (source_op, expected) in cases {
+        let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
+        match &first_function(&unit).body.statements[0].kind {
+            StmtKind::Return(Some(expression)) => match &expression.kind {
+                ExprKind::BinaryOp { op, .. } => assert_eq!(*op, expected, "for `{source_op}`"),
+                other => panic!("expected BinaryOp for `{source_op}`, got {other:?}"),
+            },
+            other => panic!("expected Return, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn remainder_and_bitwise_operators_stay_unsupported() {
+    for source_op in ["a % b", "a & b", "a | b", "a << b"] {
         let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
         match &first_function(&unit).body.statements[0].kind {
             StmtKind::Return(Some(expression)) => assert!(

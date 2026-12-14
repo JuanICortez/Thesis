@@ -13,6 +13,8 @@ define_language!(
         Sub(AppliedId, AppliedId) = "sub",
         Mul(AppliedId, AppliedId) = "mul",
         Div(AppliedId, AppliedId) = "div",
+        And(AppliedId, AppliedId) = "and",
+        Or(AppliedId, AppliedId) = "or",
 
         Eq(AppliedId, AppliedId) = "eq",
         Lt(AppliedId, AppliedId) = "lt",

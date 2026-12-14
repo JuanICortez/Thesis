@@ -29,7 +29,9 @@ const PREC_EQUALITY: u8 = 1;
 const PREC_RELATIONAL: u8 = 2;
 const PREC_ADDITIVE: u8 = 3;
 const PREC_MULTIPLICATIVE: u8 = 4;
-const PRIMARY: u8 = 5;
+const PREC_LOGICAL_AND: u8 = 5;
+const PREC_LOGICAL_OR: u8 = 6;
+const PRIMARY: u8 = 7;
 
 /// Prints `unit` as compilable C.
 ///
@@ -296,6 +298,8 @@ fn op_precedence(op: &BinOp) -> u8 {
         BinOp::Mul | BinOp::Div => PREC_MULTIPLICATIVE,
         BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => PREC_RELATIONAL,
         BinOp::Eq | BinOp::Ne => PREC_EQUALITY,
+        BinOp::And => PREC_LOGICAL_AND,
+        BinOp::Or => PREC_LOGICAL_OR,
     }
 }
 
@@ -305,6 +309,8 @@ fn op_symbol(op: &BinOp) -> &'static str {
         BinOp::Sub => "-",
         BinOp::Mul => "*",
         BinOp::Div => "/",
+        BinOp::And => "&&",
+        BinOp::Or => "||",
         BinOp::Lt => "<",
         BinOp::Gt => ">",
         BinOp::Le => "<=",

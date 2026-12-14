@@ -306,6 +306,10 @@ pub enum BinOp {
     Sub,
     Mul,
     Div,
+    // `&&`/`||` short-circuit, but the order is not modelled: no rule may
+    // reorder their operands.
+    And,
+    Or,
 
     Lt,
     Gt,
