@@ -45,7 +45,7 @@ define_language!(
 mod tests {
     use super::*;
     use crate::analysis::CAnalysis;
-    use slotted_egraphs::{EGraph, Id, MultiBind, PartialOrder, RecExpr, SlotMap, Symbol};
+    use slotted_egraphs::{EGraph, Id, MultiBind, PartialOrder, Pattern, RecExpr, SlotMap, Symbol};
 
     fn placeholder() -> AppliedId {
         AppliedId::new(Id(0), SlotMap::new())
@@ -147,6 +147,28 @@ mod tests {
             let reparsed = RecExpr::<CSubset>::parse(&printed).expect(&printed);
             assert_eq!(reparsed.to_string(), printed);
         }
+    }
+
+    #[test]
+    fn bodies_round_trip_through_syntax() {
+        let cases: [(&str, &[&str]); 3] = [
+            ("(body)", &[]),
+            ("(body (break))", &["break"]),
+            ("(body (break) (continue))", &["break", "continue"]),
+        ];
+        for (text, children) in cases {
+            let printed = RecExpr::<CSubset>::parse(text).expect(text).to_string();
+            let reparsed = RecExpr::<CSubset>::parse(&printed).expect(&printed);
+            assert_eq!(reparsed.to_string(), printed);
+            for child in children {
+                assert!(printed.contains(child), "{text} lost {child}: {printed}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_body_pattern_cannot_carry_edges() {
+        assert!(Pattern::<CSubset>::parse("(body (break) (continue) 0 < 1)").is_err())
     }
 
     #[test]
