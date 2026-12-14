@@ -330,6 +330,7 @@ pub(super) fn quote(value: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            '\0' => out.push_str("\\000"),
             _ => out.push(character),
         }
     }

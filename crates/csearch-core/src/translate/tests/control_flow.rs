@@ -309,7 +309,7 @@ fn loops_and_branches_nest_in_each_other() {
 /// understate coverage in the evaluation numbers too.
 #[test]
 fn unsupported_nodes_inside_branches_are_still_reported() {
-    let src = "int f(int a) { if (a) { while (a) { goto end; } } else { g(\"x\"); } }";
+    let src = "int f(int a) { if (a) { while (a) { goto end; } } else { g(2.5); } }";
     let found: Vec<_> = collect_unsupported(&lower(src))
         .iter()
         .map(|u| u.kind.clone())
