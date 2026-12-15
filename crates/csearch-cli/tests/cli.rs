@@ -28,7 +28,7 @@ fn a_file_and_a_pattern_print_the_matching_line() {
     let path = sample_file("file_and_pattern.c");
     let out = cli(&[path.to_str().unwrap(), "(add ?a ?b)"]);
     assert!(out.status.success());
-    assert_eq!(stdout(&out), "1 match\n3 |     c = a + b;\n");
+    assert_eq!(stdout(&out), "1 match\n3 |     c = a + b;\n\n");
 }
 
 #[test]
@@ -98,12 +98,12 @@ const SUM_AND_TWO: &str = "void f(int c, int d) {\n    c = 1 + 1;\n    d = 2;\n}
 fn constants_stay_separate_from_their_sum_by_default() {
     let out = cli(&["-e", SUM_AND_TWO, "(add ?a ?b)"]);
     assert!(out.status.success());
-    assert_eq!(stdout(&out), "1 match\n2 |     c = 1 + 1;\n");
+    assert_eq!(stdout(&out), "1 match\n2 |     c = 1 + 1;\n\n");
 }
 
 #[test]
 fn materialize_constants_adds_the_value_to_the_sum() {
     let out = cli(&["--materialize-constants", "-e", SUM_AND_TWO, "(add ?a ?b)"]);
     assert!(out.status.success());
-    assert_eq!(stdout(&out), "1 match\n2 |     c = 1 + 1;\n3 |     d = 2;\n");
+    assert_eq!(stdout(&out), "1 match\n2 |     c = 1 + 1;\n3 |     d = 2;\n\n");
 }

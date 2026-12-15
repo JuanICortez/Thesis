@@ -39,6 +39,10 @@ struct Cli {
     #[arg(long)]
     materialize_constants: bool,
 
+    /// Write the e-graph (after saturation, if rules were given) to this file.
+    #[arg(long, value_name = "FILE")]
+    dump_egraph: Option<PathBuf>,
+
     /// `[FILE] PATTERN...` (FILE is omitted when `--expr` is used).
     #[arg(required = true, num_args = 1..)]
     rest: Vec<String>,
@@ -54,6 +58,7 @@ fn resolve(cli: Cli) -> Result<(String, Query, Options), String> {
             time_limit: Duration::from_secs(cli.time_limit),
         },
         materialize_constants: cli.materialize_constants,
+        dump_egraph: cli.dump_egraph,
     };
     let (source, patterns) = match cli.expr {
         Some(code) => {

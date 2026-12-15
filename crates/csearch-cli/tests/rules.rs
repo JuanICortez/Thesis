@@ -28,7 +28,7 @@ fn matching_through_a_rule_file_exits_zero() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "1 match\n2 |     return x * 2;\n"
+        "1 match\n2 |     return x * 2;\n\n"
     );
 }
 
