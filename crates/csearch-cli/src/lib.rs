@@ -58,6 +58,7 @@ pub struct Options {
     pub rule_files: Vec<PathBuf>,
     pub limits: SaturationLimits,
     pub materialize_constants: bool,
+    pub dump_egraph: Option<PathBuf>,
 }
 
 /// The text a search prints: matches for stdout, the load report for stderr.
@@ -90,6 +91,12 @@ pub fn run(src: &str, query: &Query, options: &Options) -> Result<Outcome, Strin
         }
     }
 
+    // Reflects the e-graph after saturation.
+    if let Some(path) = &options.dump_egraph {
+        std::fs::write(path, code_base.dump_egraph())
+            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    }
+
     let span_groups: Vec<Vec<Span>> = match query {
         Query::Expr(pattern) => code_base
             .search_expr(pattern)
@@ -116,6 +123,7 @@ pub fn run(src: &str, query: &Query, options: &Options) -> Result<Outcome, Strin
     let mut stdout = format!("{} {noun}\n", span_groups.len());
     for spans in &span_groups {
         stdout.push_str(&render_rows(&lines_of(src, spans), width));
+        stdout.push('\n');
     }
     Ok(Outcome { stdout, stderr })
 }
@@ -134,7 +142,7 @@ mod tests {
     #[test]
     fn an_expression_match_prints_its_line() {
         let out = run(SAMPLE, &expr("(add ?a ?b)"), &Options::default()).unwrap();
-        assert_eq!(out.stdout, "1 match\n3 |     c = a + b;\n");
+        assert_eq!(out.stdout, "1 match\n3 |     c = a + b;\n\n");
     }
 
     #[test]
@@ -156,7 +164,7 @@ mod tests {
             .map(String::from)
             .to_vec();
         let out = run(src, &Query::Stmts(tokens), &Options::default()).unwrap();
-        assert_eq!(out.stdout, "1 match\n2 |     c = a;\n3 |     d = c + 1;\n");
+        assert_eq!(out.stdout, "1 match\n2 |     c = a;\n3 |     d = c + 1;\n\n");
     }
 
     #[test]
@@ -187,7 +195,7 @@ mod tests {
     fn a_rule_makes_the_other_form_match() {
         let options = with_rules("mul-two", MUL_TWO);
         let out = run(DOUBLE, &expr("(add ?a ?b)"), &options).unwrap();
-        assert_eq!(out.stdout, "1 match\n2 |     return x * 2;\n");
+        assert_eq!(out.stdout, "1 match\n2 |     return x * 2;\n\n");
     }
 
     #[test]
@@ -285,13 +293,13 @@ mod tests {
     #[test]
     fn a_sum_and_its_value_print_separately_by_default() {
         let out = run(SUM_AND_TWO, &expr("(add ?a ?b)"), &Options::default()).unwrap();
-        assert_eq!(out.stdout, "1 match\n2 |     c = 1 + 1;\n");
+        assert_eq!(out.stdout, "1 match\n2 |     c = 1 + 1;\n\n");
     }
 
     #[test]
     fn materializing_constants_prints_the_value_with_the_sum() {
         let options = Options { materialize_constants: true, ..Options::default() };
         let out = run(SUM_AND_TWO, &expr("(add ?a ?b)"), &options).unwrap();
-        assert_eq!(out.stdout, "1 match\n2 |     c = 1 + 1;\n3 |     d = 2;\n");
+        assert_eq!(out.stdout, "1 match\n2 |     c = 1 + 1;\n3 |     d = 2;\n\n");
     }
 }
