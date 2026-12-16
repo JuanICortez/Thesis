@@ -14,7 +14,7 @@ from the plan's inline "done" notes._
 | Area | State |
 |---|---|
 | Stage 1 `translate/` | Done for the modelled subset; widenings are on demand |
-| Stage 2 `normalize/` | Passes 1–5 below done; `flatten_blocks` blocked; `hoist_value_incdec` unwritten |
+| Stage 2 `normalize/` | Passes 1–6 below done; `flatten_blocks` blocked; `hoist_value_incdec` unwritten |
 | Stage 3 `subset/` | Done: reaching-defs, `CSubset` growth, function and translation-unit lowering |
 | Search | `CodeBase::load`, `search_expr`, `search_statements`, spans — merged to main |
 | CLI | `csearch-cli` built and committed (branch `search-cli`) |
@@ -121,7 +121,7 @@ Two more, both **silent mistranslations** rather than panics:
 | 3 | `desugar_incdec` | Done 2026-11-09. Mutation-tested: removing the guard fails `declines_when_the_target_is_not_a_bare_variable` |
 | 4 | `for_to_while` | Done 2026-11-11; mutation-tested five ways |
 | 5 | `do_while_to_while` | Done 2026-11-11; became plain `while (c) B` on 2026-12-07 |
-| 6 | `hoist_declarations` | Skeleton added 2026-08-18; nothing written. Unblocked |
+| 6 | `hoist_declarations` | Implemented 2026-12-15 (own recursion for loop context; an uninitialized declaration inside a loop stays in place, `keeps_in_place`, Juan's choice, "we will see how it works"). Tests in the file; `lower_stmts` test updated because a declaration with an initializer now lowers to `Declare` then `Assign` |
 | 7 | `flatten_blocks` | Blocked on block-as-statement in stage 1 |
 | 8 | `hoist_value_incdec` | Recorded 2026-12-05, not written |
 

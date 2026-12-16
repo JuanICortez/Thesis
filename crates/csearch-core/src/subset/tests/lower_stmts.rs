@@ -3,7 +3,8 @@ use super::*;
 #[test]
 fn a_declaration_with_a_value_is_an_assign_and_without_is_declare() {
     let (with, _) = lowered_fn("int f(int x) { int y = 1; return y; }");
-    assert!(matches!(body(&with).children[0].node, CSubset::Assign(..)));
+    assert!(matches!(body(&with).children[0].node, CSubset::Declare(..)));
+    assert!(matches!(body(&with).children[1].node, CSubset::Assign(..)));
     let (without, _) = lowered_fn("int f(int x) { int y; y = 1; return y; }");
     assert!(matches!(
         body(&without).children[0].node,

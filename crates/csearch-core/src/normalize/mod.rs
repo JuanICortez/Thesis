@@ -23,8 +23,8 @@
 //! Properties 2 and 3 are checked automatically for every entry in [`PASSES`],
 //! so adding a pass to that table is what enrolls it.
 //!
-//! `desugar_compound_assign`, `desugar_incdec`, `for_to_while` and
-//! `do_while_to_while` are implemented; the rest are still the identity, which satisfies both
+//! `desugar_compound_assign`, `desugar_incdec`, `for_to_while`,
+//! `do_while_to_while` and `hoist_declarations` are implemented; the rest are still the identity, which satisfies both
 //! properties vacuously. `flatten_blocks` is *blocked*: it needs a bare `{ .. }`
 //! to be a statement, so stage 1 has to model that first, exactly as compound
 //! assignment, `i++` and `for` did.
@@ -159,6 +159,7 @@ mod tests {
             "desugar_incdec",
             "for_to_while",
             "do_while_to_while",
+            "hoist_declarations",
         ];
 
         for name in IMPLEMENTED {
