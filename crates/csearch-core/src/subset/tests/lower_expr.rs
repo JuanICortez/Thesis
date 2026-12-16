@@ -22,11 +22,12 @@ fn a_binary_op_has_its_operands_as_children() {
 
 #[test]
 fn every_operator_maps_to_its_node() {
-    let cases: [(&str, fn(&CSubset) -> bool); 10] = [
+    let cases: [(&str, fn(&CSubset) -> bool); 11] = [
         ("x + y", |n| matches!(n, CSubset::Add(..))),
         ("x - y", |n| matches!(n, CSubset::Sub(..))),
         ("x * y", |n| matches!(n, CSubset::Mul(..))),
         ("x / y", |n| matches!(n, CSubset::Div(..))),
+        ("x % y", |n| matches!(n, CSubset::Mod(..))),
         ("x == y", |n| matches!(n, CSubset::Eq(..))),
         ("x < y", |n| matches!(n, CSubset::Lt(..))),
         ("x > y", |n| matches!(n, CSubset::Gt(..))),

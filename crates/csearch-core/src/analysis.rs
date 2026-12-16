@@ -32,6 +32,7 @@ impl Analysis<CSubset> for CAnalysis {
             CSubset::Mul(lhs, rhs) => apply_bin_op(lhs.id, rhs.id, i64::checked_mul),
             // `checked_div` also covers `i64::MIN / -1`, which overflows.
             CSubset::Div(lhs, rhs) => apply_bin_op(lhs.id, rhs.id, i64::checked_div),
+            CSubset::Mod(lhs, rhs) => apply_bin_op(lhs.id, rhs.id, i64::checked_rem),
             _ => None,
         };
 
@@ -90,7 +91,9 @@ mod tests {
 
     #[test]
     fn materializing_unions_the_constant_with_the_expression() {
-        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis { materialize_constants: true });
+        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis {
+            materialize_constants: true,
+        });
         let sum = add(&mut eg, "(add 1 1)");
         let two = add(&mut eg, "2");
         assert!(eg.eq(&sum, &two));
@@ -101,5 +104,21 @@ mod tests {
         let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
         let expr = add(&mut eg, "(mul (add 1 1) 3)");
         assert_eq!(eg.analysis_data(expr.id).0, Some(6));
+    }
+
+    #[test]
+    fn remainder_follows_c_truncation() {
+        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
+        let pos = add(&mut eg, "(mod 7 3)");
+        let neg = add(&mut eg, "(mod (sub 0 7) 3)");
+        assert_eq!(eg.analysis_data(pos.id).0, Some(1));
+        assert_eq!(eg.analysis_data(neg.id).0, Some(-1));
+    }
+
+    #[test]
+    fn remainder_by_zero_is_not_a_constant() {
+        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
+        let expr = add(&mut eg, "(mod 7 0)");
+        assert_eq!(eg.analysis_data(expr.id).0, None);
     }
 }

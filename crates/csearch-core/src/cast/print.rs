@@ -295,7 +295,7 @@ fn precedence(expression: &Expression) -> u8 {
 fn op_precedence(op: &BinOp) -> u8 {
     match op {
         BinOp::Add | BinOp::Sub => PREC_ADDITIVE,
-        BinOp::Mul | BinOp::Div => PREC_MULTIPLICATIVE,
+        BinOp::Mul | BinOp::Div | BinOp::Mod => PREC_MULTIPLICATIVE,
         BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => PREC_RELATIONAL,
         BinOp::Eq | BinOp::Ne => PREC_EQUALITY,
         BinOp::And => PREC_LOGICAL_AND,
@@ -309,6 +309,7 @@ fn op_symbol(op: &BinOp) -> &'static str {
         BinOp::Sub => "-",
         BinOp::Mul => "*",
         BinOp::Div => "/",
+        BinOp::Mod => "%", 
         BinOp::And => "&&",
         BinOp::Or => "||",
         BinOp::Lt => "<",
@@ -390,6 +391,12 @@ mod tests {
             ("1 - (2 - 3)", "1 - (2 - 3)"),
             ("1 / (2 * 3)", "1 / (2 * 3)"),
             ("1 * 2 / 3", "1 * 2 / 3"),
+            ("1 % 2 % 3", "1 % 2 % 3"),
+            ("1 % (2 % 3)", "1 % (2 % 3)"),
+            ("1 * 2 % 3", "1 * 2 % 3"),
+            ("1 * (2 % 3)", "1 * (2 % 3)"),
+            ("1 + 2 % 3", "1 + 2 % 3"),
+            ("(1 + 2) % 3", "(1 + 2) % 3"),
             ("((1)) + (2)", "1 + 2"),
         ];
         for (src, expected) in cases {

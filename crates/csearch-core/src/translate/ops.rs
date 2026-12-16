@@ -37,6 +37,7 @@ pub(super) fn binary_op(op: CBinOp) -> Option<BinOp> {
         CBinOp::Sub => Some(BinOp::Sub),
         CBinOp::Mul => Some(BinOp::Mul),
         CBinOp::Div => Some(BinOp::Div),
+        CBinOp::Mod => Some(BinOp::Mod),
         CBinOp::Lt => Some(BinOp::Lt),
         CBinOp::Gt => Some(BinOp::Gt),
         CBinOp::Le => Some(BinOp::Le),

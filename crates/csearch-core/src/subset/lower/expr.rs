@@ -15,6 +15,7 @@ fn binary(op: &BinOp, lhs: Lowered, rhs: Lowered, span: Span) -> Lowered {
         BinOp::Sub => CSubset::Sub(l, r),
         BinOp::Mul => CSubset::Mul(l, r),
         BinOp::Div => CSubset::Div(l, r),
+        BinOp::Mod => CSubset::Mod(l, r),
         BinOp::Lt => CSubset::Lt(l, r),
         BinOp::Gt => CSubset::Gt(l, r),
         BinOp::Le => CSubset::Le(l, r),
