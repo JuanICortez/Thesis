@@ -1,0 +1,3 @@
+[submodule "crates/slotted-egraphs"]
+	path = crates/slotted-egraphs
+	url = git@github.com:JuanICortez/slotted-egraphs.git
