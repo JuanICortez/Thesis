@@ -272,6 +272,8 @@ fn op_name(op: &BinOp) -> &'static str {
         BinOp::Mul => "Mul",
         BinOp::Div => "Div",
         BinOp::Mod => "Mod",
+        BinOp::Shl => "Shl",
+        BinOp::Shr => "Shr",
         BinOp::Lt => "Lt",
         BinOp::Gt => "Gt",
         BinOp::Le => "Le",

@@ -307,6 +307,8 @@ pub enum BinOp {
     Mul,
     Div,
     Mod,
+    Shl,
+    Shr,
     And,
     Or,
 

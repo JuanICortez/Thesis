@@ -25,13 +25,14 @@ const INDENT: &str = "    ";
 /// printer emits text that re-parses into a different tree. Comparisons bind
 /// looser than arithmetic, which is why adding them renumbered the rest.
 const PREC_NEGATIVE_LITERAL: u8 = 0;
-const PREC_EQUALITY: u8 = 1;
-const PREC_RELATIONAL: u8 = 2;
-const PREC_ADDITIVE: u8 = 3;
-const PREC_MULTIPLICATIVE: u8 = 4;
-const PREC_LOGICAL_AND: u8 = 5;
-const PREC_LOGICAL_OR: u8 = 6;
-const PRIMARY: u8 = 7;
+const PREC_LOGICAL_OR: u8 = 1;
+const PREC_LOGICAL_AND: u8 = 2;
+const PREC_EQUALITY: u8 = 5;
+const PREC_RELATIONAL: u8 = 6;
+const PREC_SHIFT: u8 = 7;
+const PREC_ADDITIVE: u8 = 8;
+const PREC_MULTIPLICATIVE: u8 = 9;
+const PRIMARY: u8 = 10;
 
 /// Prints `unit` as compilable C.
 ///
@@ -294,8 +295,9 @@ fn precedence(expression: &Expression) -> u8 {
 
 fn op_precedence(op: &BinOp) -> u8 {
     match op {
-        BinOp::Add | BinOp::Sub => PREC_ADDITIVE,
         BinOp::Mul | BinOp::Div | BinOp::Mod => PREC_MULTIPLICATIVE,
+        BinOp::Shl | BinOp::Shr => PREC_SHIFT,
+        BinOp::Add | BinOp::Sub => PREC_ADDITIVE,
         BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => PREC_RELATIONAL,
         BinOp::Eq | BinOp::Ne => PREC_EQUALITY,
         BinOp::And => PREC_LOGICAL_AND,
@@ -310,6 +312,8 @@ fn op_symbol(op: &BinOp) -> &'static str {
         BinOp::Mul => "*",
         BinOp::Div => "/",
         BinOp::Mod => "%", 
+        BinOp::Shl => "<<",
+        BinOp::Shr => ">>",
         BinOp::And => "&&",
         BinOp::Or => "||",
         BinOp::Lt => "<",

@@ -14,6 +14,8 @@ define_language!(
         Mul(AppliedId, AppliedId) = "mul",
         Div(AppliedId, AppliedId) = "div",
         Mod(AppliedId, AppliedId) = "mod",
+        Shl(AppliedId, AppliedId) = "shl",
+        Shr(AppliedId, AppliedId) = "shr",
         And(AppliedId, AppliedId) = "and",
         Or(AppliedId, AppliedId) = "or",
 

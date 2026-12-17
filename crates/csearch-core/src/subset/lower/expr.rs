@@ -16,6 +16,8 @@ fn binary(op: &BinOp, lhs: Lowered, rhs: Lowered, span: Span) -> Lowered {
         BinOp::Mul => CSubset::Mul(l, r),
         BinOp::Div => CSubset::Div(l, r),
         BinOp::Mod => CSubset::Mod(l, r),
+        BinOp::Shl => CSubset::Shl(l, r),
+        BinOp::Shr => CSubset::Shr(l, r),
         BinOp::Lt => CSubset::Lt(l, r),
         BinOp::Gt => CSubset::Gt(l, r),
         BinOp::Le => CSubset::Le(l, r),
@@ -23,7 +25,7 @@ fn binary(op: &BinOp, lhs: Lowered, rhs: Lowered, span: Span) -> Lowered {
         BinOp::Eq => CSubset::Eq(l, r),
         BinOp::Ne => CSubset::Ne(l, r),
         BinOp::And => CSubset::And(l, r),
-        BinOp::Or => CSubset::Or(l, r)
+        BinOp::Or => CSubset::Or(l, r),
     };
     assemble(node, span, vec![lhs, rhs])
 }

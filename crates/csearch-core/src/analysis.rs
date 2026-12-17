@@ -14,6 +14,18 @@ pub struct CAnalysis {
     pub materialize_constants: bool,
 }
 
+/// `x << n` when `n` is in `0..64` and no set bit is shifted out.
+fn shift_left(x: i64, n: i64) -> Option<i64> {
+    let n = u32::try_from(n).ok()?;
+    let shifted = x.checked_shl(n)?;
+    (shifted >> n == x).then_some(shifted)
+}
+
+/// `x >> n` (arithmetic) when `n` is in `0..64`.
+fn shift_right(x: i64, n: i64) -> Option<i64> {
+    x.checked_shr(u32::try_from(n).ok()?)
+}
+
 impl Analysis<CSubset> for CAnalysis {
     type Data = (Option<i64>, SmallHashSet<Span>);
 
@@ -33,6 +45,8 @@ impl Analysis<CSubset> for CAnalysis {
             // `checked_div` also covers `i64::MIN / -1`, which overflows.
             CSubset::Div(lhs, rhs) => apply_bin_op(lhs.id, rhs.id, i64::checked_div),
             CSubset::Mod(lhs, rhs) => apply_bin_op(lhs.id, rhs.id, i64::checked_rem),
+            CSubset::Shl(lhs, rhs) => apply_bin_op(lhs.id, rhs.id, shift_left),
+            CSubset::Shr(lhs, rhs) => apply_bin_op(lhs.id, rhs.id, shift_right),
             _ => None,
         };
 
@@ -120,5 +134,31 @@ mod tests {
         let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
         let expr = add(&mut eg, "(mod 7 0)");
         assert_eq!(eg.analysis_data(expr.id).0, None);
+    }
+
+    #[test]
+    fn shifts_fold_when_the_result_is_defined() {
+        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
+        let left = add(&mut eg, "(shl 1 3)");
+        let right = add(&mut eg, "(shr 16 2)");
+        let negative = add(&mut eg, "(shr (sub 0 8) 1)");
+        assert_eq!(eg.analysis_data(left.id).0, Some(8));
+        assert_eq!(eg.analysis_data(right.id).0, Some(4));
+        assert_eq!(eg.analysis_data(negative.id).0, Some(-4));
+    }
+
+    #[test]
+    fn shifts_with_undefined_results_are_not_constants() {
+        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
+        for src in [
+            "(shl 1 64)",
+            "(shr 1 64)",
+            "(shl 1 (sub 0 1))",
+            "(shr 1 (sub 0 1))",
+            "(shl 4611686018427387904 2)",
+        ] {
+            let expr = add(&mut eg, src);
+            assert_eq!(eg.analysis_data(expr.id).0, None, "{src}");
+        }
     }
 }

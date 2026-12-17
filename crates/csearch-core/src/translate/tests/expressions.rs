@@ -159,6 +159,8 @@ fn arithmetic_operators_lower() {
         ("a * b", BinOp::Mul),
         ("a / b", BinOp::Div),
         ("a % b", BinOp::Mod),
+        ("a << b", BinOp::Shl),
+        ("a >> b", BinOp::Shr),
     ];
 
     for (source_op, expected) in cases {
@@ -214,7 +216,7 @@ fn logical_operators_lower() {
 
 #[test]
 fn bitwise_operators_stay_unsupported() {
-    for source_op in ["a & b", "a | b", "a << b"] {
+    for source_op in ["a & b", "a | b", "a ^ b"] {
         let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
         match &first_function(&unit).body.statements[0].kind {
             StmtKind::Return(Some(expression)) => assert!(
