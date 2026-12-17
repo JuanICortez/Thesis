@@ -192,3 +192,9 @@ fn a_rule_over_body_compiles() {
     );
     assert!(compile_rule(&spec).is_ok());
 }
+
+#[test]
+fn a_rule_side_with_an_ellipsis_is_a_pattern_error() {
+    let error = named_r(rule("(if ?c (body ... ?a ...) ?e)", "?e"));
+    assert!(matches!(error.kind, RuleErrorKind::Pattern { .. }), "{error}");
+}
