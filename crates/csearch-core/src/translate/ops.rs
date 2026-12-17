@@ -29,7 +29,7 @@ pub(super) fn inc_dec_op(op: UnOp) -> IncDecOp {
     }
 }
 
-/// `None` for `%`, the bitwise operators, and `&&`/`||` — see [`BinOp`] for
+/// `None` for the bitwise operators, and `&&`/`||` — see [`BinOp`] for
 /// why the last two are a decision rather than a gap.
 pub(super) fn binary_op(op: CBinOp) -> Option<BinOp> {
     match op {
@@ -37,6 +37,9 @@ pub(super) fn binary_op(op: CBinOp) -> Option<BinOp> {
         CBinOp::Sub => Some(BinOp::Sub),
         CBinOp::Mul => Some(BinOp::Mul),
         CBinOp::Div => Some(BinOp::Div),
+        CBinOp::Mod => Some(BinOp::Mod),
+        CBinOp::Shl => Some(BinOp::Shl),
+        CBinOp::Shr => Some(BinOp::Shr),
         CBinOp::Lt => Some(BinOp::Lt),
         CBinOp::Gt => Some(BinOp::Gt),
         CBinOp::Le => Some(BinOp::Le),

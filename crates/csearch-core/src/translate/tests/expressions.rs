@@ -152,6 +152,30 @@ fn integer_literals_parse_by_radix() {
 }
 
 #[test]
+fn arithmetic_operators_lower() {
+    let cases = [
+        ("a + b", BinOp::Add),
+        ("a - b", BinOp::Sub),
+        ("a * b", BinOp::Mul),
+        ("a / b", BinOp::Div),
+        ("a % b", BinOp::Mod),
+        ("a << b", BinOp::Shl),
+        ("a >> b", BinOp::Shr),
+    ];
+
+    for (source_op, expected) in cases {
+        let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
+        match &first_function(&unit).body.statements[0].kind {
+            StmtKind::Return(Some(expression)) => match &expression.kind {
+                ExprKind::BinaryOp { op, .. } => assert_eq!(*op, expected, "for `{source_op}`"),
+                other => panic!("expected BinaryOp for `{source_op}`, got {other:?}"),
+            },
+            other => panic!("expected Return, got {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn comparison_operators_lower() {
     let cases = [
         ("a < b", BinOp::Lt),
@@ -191,8 +215,8 @@ fn logical_operators_lower() {
 }
 
 #[test]
-fn remainder_and_bitwise_operators_stay_unsupported() {
-    for source_op in ["a % b", "a & b", "a | b", "a << b"] {
+fn bitwise_operators_stay_unsupported() {
+    for source_op in ["a & b", "a | b", "a ^ b"] {
         let unit = lower(&format!("int f(int a, int b) {{ return {source_op}; }}"));
         match &first_function(&unit).body.statements[0].kind {
             StmtKind::Return(Some(expression)) => assert!(
