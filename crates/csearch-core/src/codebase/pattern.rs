@@ -28,7 +28,7 @@ pub(super) fn parse_pattern(text: &str) -> Result<Pattern<CSubset>, SearchError>
     if depth != 0 || text.trim().is_empty() {
         return Err(unbalanced(text));
     }
-    Pattern::parse(text).map_err(|error| SearchError::Pattern(format!("{error:?}")))
+    Pattern::parse_po(text, body_order).map_err(|error| SearchError::Pattern(format!("{error:?}")))
 }
 
 /// Turns statement tokens into a partial-order pattern; `"..."` is the ellipsis.

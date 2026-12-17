@@ -15,6 +15,8 @@ mod rules;
 
 mod saturate;
 
+mod nested_search;
+
 const ADD: &str = "int f(int a, int b) { int c; c = a + b; return c; }";
 const ONE: &str = "void f(int a, int c) { c = a; }";
 const TWO: &str = "void f(int a, int c, int d) { c = a; d = c; }";

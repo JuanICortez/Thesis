@@ -36,6 +36,9 @@ fn check_shape(pattern: &Pattern<CSubset>, side: Side) -> Result<(), RuleErrorKi
             }
             children.iter().try_for_each(|child| check_shape(child, side))
         }
+        Pattern::Po { .. } => Err(RuleErrorKind::Shape(
+            "`...` inside a body is only supported in searches".to_string(),
+        )),
     }
 }
 
@@ -49,6 +52,7 @@ fn slots(pattern: &Pattern<CSubset>) -> Vec<Slot> {
             .into_iter()
             .chain(children.iter().flat_map(slots))
             .collect(),
+        Pattern::Po { .. } => Vec::new(),
     }
 }
 
