@@ -51,7 +51,7 @@ fn an_unknown_tag_lists_the_known_ones() {
         RuleErrorKind::UnknownTag {
             side: Side::Lhs,
             tag: "multi".into(),
-            known: vec!["pat"]
+            known: vec!["pat", "po"]
         }
     );
     let mut spec = rule("(mul ?a 2)", "(add ?a ?a)");
@@ -197,4 +197,101 @@ fn a_rule_over_body_compiles() {
 fn a_rule_side_with_an_ellipsis_is_a_pattern_error() {
     let error = named_r(rule("(if ?c (body ... ?a ...) ?e)", "?e"));
     assert!(matches!(error.kind, RuleErrorKind::Pattern { .. }), "{error}");
+}
+
+const DROP_ELSE_LHS: [&str; 3] = ["...", "(if ?c (body (return ?a)) ?e)", "..."];
+const DROP_ELSE_RHS: [&str; 4] = ["...", "(if ?c (body (return ?a)) (body))", "?e*", "..."];
+
+fn shape_message(spec: RuleSpec) -> String {
+    match named_r(spec).kind {
+        RuleErrorKind::Shape(message) => message,
+        other => panic!("expected a shape error, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_token_list_rule_compiles() {
+    let spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &DROP_ELSE_RHS);
+    assert!(compile_rule(&spec).is_ok());
+}
+
+#[test]
+fn a_token_list_side_needs_the_other_side_to_be_one_too() {
+    let mut spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &DROP_ELSE_RHS);
+    spec.rhs = RuleSide::Pattern("?a".to_string());
+    assert!(shape_message(spec).contains("both sides"));
+}
+
+#[test]
+fn a_splice_on_the_lhs_is_rejected() {
+    let spec = RuleSpec::statements("r", &["...", "?e*", "..."], &["...", "..."]);
+    assert!(shape_message(spec).contains("only allowed in the rhs"));
+}
+
+#[test]
+fn an_lhs_without_a_pattern_token_is_rejected() {
+    let spec = RuleSpec::statements("r", &["..."], &["..."]);
+    assert!(shape_message(spec).contains("at least one pattern"));
+}
+
+#[test]
+fn the_sides_need_the_same_number_of_ellipses() {
+    let spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &["(return ?a)"]);
+    assert!(shape_message(spec).contains("same number of `...`"));
+}
+
+#[test]
+fn an_rhs_segment_needs_a_non_empty_lhs_segment() {
+    let spec = RuleSpec::statements(
+        "r",
+        &["...", "(return ?a)"],
+        &["(return ?a)", "...", "(return ?a)"],
+    );
+    assert!(shape_message(spec).contains("non-empty lhs segment"));
+}
+
+#[test]
+fn a_token_with_the_wrong_child_count_is_rejected() {
+    let spec = RuleSpec::statements("r", &["(add ?a ?b ?c)"], &["(return ?a)"]);
+    assert!(shape_message(spec).contains("has 3 children, expected 2"));
+}
+
+#[test]
+fn a_nested_ellipsis_in_an_rhs_token_is_rejected() {
+    let spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &["...", "(body ... (return ?a))", "..."]);
+    assert!(shape_message(spec).contains("only supported in searches"));
+}
+
+#[test]
+fn a_slot_only_in_an_rhs_token_is_a_shape_error() {
+    let spec = RuleSpec::statements("r", &["(var $x)"], &["(var $y)"]);
+    assert!(shape_message(spec).contains("appears in the rhs but not in the lhs"));
+}
+
+#[test]
+fn an_unbound_splice_name_is_reported() {
+    let spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &["...", "?z*", "..."]);
+    assert_eq!(named_r(spec).kind, RuleErrorKind::UnboundVariable("z".into()));
+}
+
+#[test]
+fn an_unbound_variable_in_an_rhs_token_is_reported() {
+    let spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &["...", "(return ?z)", "..."]);
+    assert_eq!(named_r(spec).kind, RuleErrorKind::UnboundVariable("z".into()));
+}
+
+#[test]
+fn a_condition_on_a_token_list_rule_is_rejected() {
+    let spec = when(RuleSpec::statements("r", &DROP_ELSE_LHS, &DROP_ELSE_RHS), "const", &["a"]);
+    assert!(shape_message(spec).contains("conditions are not supported"));
+}
+
+#[test]
+fn an_explicit_tag_must_agree_with_the_side() {
+    let mut spec = rule("(mul ?a 2)", "(add ?a ?a)");
+    spec.lhs_tag = Some("po".to_string());
+    assert!(shape_message(spec).contains("tag"));
+    let mut spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &DROP_ELSE_RHS);
+    spec.rhs_tag = Some("pat".to_string());
+    assert!(shape_message(spec).contains("tag"));
 }

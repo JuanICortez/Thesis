@@ -2,14 +2,15 @@ use slotted_egraphs::{
     ConditionalApplier, Language, Pattern, PatternApplier, Rewrite, Searcher, Slot,
 };
 
+use super::compile_statements::compile_statement_rule;
 use super::conditions::{condition, Cond};
 use super::error::{RuleError, RuleErrorKind, Side};
-use super::spec::RuleSpec;
+use super::spec::{RuleSide, RuleSpec};
 use super::tags::{lhs_tag, rhs_tag};
 use crate::analysis::CAnalysis;
 use crate::lang::CSubset;
 
-type Rule = Rewrite<CSubset, CAnalysis>;
+pub(super) type Rule = Rewrite<CSubset, CAnalysis>;
 
 /// Parses one side's pattern string.
 fn parse_side(side: Side, text: &str, rule: &str) -> Result<Pattern<CSubset>, RuleError> {
@@ -20,7 +21,7 @@ fn parse_side(side: Side, text: &str, rule: &str) -> Result<Pattern<CSubset>, Ru
 }
 
 /// Rejects substitutions and nodes with more children than the language gives them.
-fn check_shape(pattern: &Pattern<CSubset>, side: Side) -> Result<(), RuleErrorKind> {
+pub(super) fn check_shape(pattern: &Pattern<CSubset>, side: Side) -> Result<(), RuleErrorKind> {
     match pattern {
         Pattern::PVar(_) => Ok(()),
         Pattern::Subst(..) => Err(RuleErrorKind::Shape(format!(
@@ -43,7 +44,7 @@ fn check_shape(pattern: &Pattern<CSubset>, side: Side) -> Result<(), RuleErrorKi
 }
 
 /// The slots written anywhere in `pattern`.
-fn slots(pattern: &Pattern<CSubset>) -> Vec<Slot> {
+pub(super) fn slots(pattern: &Pattern<CSubset>) -> Vec<Slot> {
     match pattern {
         Pattern::PVar(_) => Vec::new(),
         Pattern::Subst(body, from, to) => [body, from, to].into_iter().flat_map(|p| slots(p)).collect(),
@@ -57,7 +58,7 @@ fn slots(pattern: &Pattern<CSubset>) -> Vec<Slot> {
 }
 
 /// The pattern variable names bound by `pattern`.
-fn variables(pattern: &Pattern<CSubset>) -> Vec<String> {
+pub(super) fn variables(pattern: &Pattern<CSubset>) -> Vec<String> {
     <Pattern<CSubset> as Searcher<CSubset, CAnalysis>>::vars(pattern)
 }
 
@@ -69,11 +70,22 @@ pub(crate) fn compile_rule(spec: &RuleSpec) -> Result<Rule, RuleError> {
     }
     let fail = |kind| RuleError::new(Some(name), kind);
 
-    lhs_tag(spec.lhs_tag.as_deref()).map_err(fail)?;
-    rhs_tag(spec.rhs_tag.as_deref()).map_err(fail)?;
+    lhs_tag(spec.lhs_tag.as_deref(), &spec.lhs).map_err(fail)?;
+    rhs_tag(spec.rhs_tag.as_deref(), &spec.rhs).map_err(fail)?;
 
-    let lhs = parse_side(Side::Lhs, &spec.lhs, name)?;
-    let rhs = parse_side(Side::Rhs, &spec.rhs, name)?;
+    let (lhs_text, rhs_text) = match (&spec.lhs, &spec.rhs) {
+        (RuleSide::Pattern(lhs), RuleSide::Pattern(rhs)) => (lhs, rhs),
+        (RuleSide::Statements(lhs), RuleSide::Statements(rhs)) => {
+            return compile_statement_rule(spec, lhs, rhs)
+        }
+        _ => {
+            return Err(fail(RuleErrorKind::Shape(
+                "both sides must be patterns or both must be token lists".to_string(),
+            )))
+        }
+    };
+    let lhs = parse_side(Side::Lhs, lhs_text, name)?;
+    let rhs = parse_side(Side::Rhs, rhs_text, name)?;
     if matches!(lhs, Pattern::PVar(_)) {
         return Err(fail(RuleErrorKind::Shape(
             "the lhs is a bare variable, which matches everything".to_string(),

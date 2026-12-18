@@ -44,6 +44,14 @@ define_language!(
     }
 );
 
+/// The order of a `Body` node with no bound slots, the only body whose statements can be spliced.
+pub(crate) fn splice_order(node: &CSubset) -> Option<&PartialOrder> {
+    match node {
+        CSubset::Body(body) if body.slots.is_empty() => Some(&body.elem),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,6 +126,16 @@ mod tests {
             elem: order,
         });
         assert_eq!(occurrences(&body), 3);
+    }
+
+    #[test]
+    fn splice_order_skips_a_body_with_slots() {
+        let order = PartialOrder::new(vec![placeholder(); 2], vec![(0, 1)]);
+        let plain = CSubset::Body(MultiBind { slots: vec![], elem: order.clone() });
+        let bound = CSubset::Body(MultiBind { slots: vec![Slot::fresh()], elem: order });
+        assert!(splice_order(&plain).is_some());
+        assert!(splice_order(&bound).is_none());
+        assert!(splice_order(&CSubset::Return(placeholder())).is_none());
     }
 
     #[test]

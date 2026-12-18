@@ -1,6 +1,6 @@
 //! A loaded translation unit that patterns are searched against.
 
-mod pattern;
+pub(crate) mod pattern;
 mod rules;
 mod saturate;
 mod search;
@@ -83,7 +83,7 @@ impl CodeBase {
     }
 
     /// Lists, for each non-`...` token of `matched`, the spans of the statement that token took.
-    fn statement_spans(&self, matched: &PoMatch) -> Vec<Vec<Span>> {
+    fn statement_spans(&self, matched: &PoMatch<CSubset>) -> Vec<Vec<Span>> {
         matched
             .assignment
             .iter()
