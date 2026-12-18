@@ -9,6 +9,6 @@ mod tags;
 mod tests;
 
 pub use error::{RuleError, RuleErrorKind, Side};
-pub use spec::{parse_rules_json, RuleSpec, When};
+pub use spec::{parse_rules_json, RuleSide, RuleSpec, When};
 
 pub(crate) use compile::compile_rule;

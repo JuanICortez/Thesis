@@ -57,3 +57,32 @@ fn malformed_json_is_a_format_error() {
 fn a_non_array_is_a_format_error() {
     format_error(r#"{"name": "r", "lhs": "(add ?a ?b)", "rhs": "?a"}"#);
 }
+
+#[test]
+fn an_array_side_parses_as_statements() {
+    let text = r#"[{"name": "r",
+            "lhs": ["...", "(if ?c ?t ?e)", "..."],
+            "rhs": ["...", "?e*", "..."]}]"#;
+    assert_eq!(
+        parse_rules_json(text).unwrap(),
+        vec![RuleSpec::statements(
+            "r",
+            &["...", "(if ?c ?t ?e)", "..."],
+            &["...", "?e*", "..."]
+        )]
+    );
+}
+
+#[test]
+fn a_string_side_still_parses_as_a_pattern() {
+    let text = r#"[{"name": "r", "lhs": "(add ?a 0)", "rhs": "?a"}]"#;
+    assert_eq!(
+        parse_rules_json(text).unwrap(),
+        vec![RuleSpec::new("r", "(add ?a 0)", "?a")]
+    );
+}
+
+#[test]
+fn a_side_that_is_neither_is_a_format_error() {
+    format_error(r#"[{"name": "r", "lhs": 5, "rhs": "?a"}]"#);
+}

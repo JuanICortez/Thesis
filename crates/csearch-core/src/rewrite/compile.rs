@@ -4,7 +4,7 @@ use slotted_egraphs::{
 
 use super::conditions::{condition, Cond};
 use super::error::{RuleError, RuleErrorKind, Side};
-use super::spec::RuleSpec;
+use super::spec::{RuleSide, RuleSpec};
 use super::tags::{lhs_tag, rhs_tag};
 use crate::analysis::CAnalysis;
 use crate::lang::CSubset;
@@ -72,8 +72,13 @@ pub(crate) fn compile_rule(spec: &RuleSpec) -> Result<Rule, RuleError> {
     lhs_tag(spec.lhs_tag.as_deref()).map_err(fail)?;
     rhs_tag(spec.rhs_tag.as_deref()).map_err(fail)?;
 
-    let lhs = parse_side(Side::Lhs, &spec.lhs, name)?;
-    let rhs = parse_side(Side::Rhs, &spec.rhs, name)?;
+    let (RuleSide::Pattern(lhs_text), RuleSide::Pattern(rhs_text)) = (&spec.lhs, &spec.rhs) else {
+        return Err(fail(RuleErrorKind::Shape(
+            "token-list rules are not supported yet".to_string(),
+        )));
+    };
+    let lhs = parse_side(Side::Lhs, lhs_text, name)?;
+    let rhs = parse_side(Side::Rhs, rhs_text, name)?;
     if matches!(lhs, Pattern::PVar(_)) {
         return Err(fail(RuleErrorKind::Shape(
             "the lhs is a bare variable, which matches everything".to_string(),
