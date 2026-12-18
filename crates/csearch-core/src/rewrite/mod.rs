@@ -1,6 +1,7 @@
 //! User rewrite rules: plain-data specs, validated and compiled into fork rewrites.
 
 mod compile;
+mod compile_statements;
 mod conditions;
 mod error;
 mod spec;

@@ -1,6 +1,6 @@
 //! A loaded translation unit that patterns are searched against.
 
-mod pattern;
+pub(crate) mod pattern;
 mod rules;
 mod saturate;
 mod search;

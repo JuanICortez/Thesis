@@ -11,7 +11,7 @@ pub enum SearchError {
 }
 
 /// Parses `text`, rejecting empty, unbalanced or substitution input the fork would panic on.
-pub(super) fn parse_pattern(text: &str) -> Result<Pattern<CSubset>, SearchError> {
+pub(crate) fn parse_pattern(text: &str) -> Result<Pattern<CSubset>, SearchError> {
     if text.contains(['[', ']']) || text.contains(":=") {
         return Err(SearchError::Pattern(format!(
             "substitution patterns cannot be searched: {text:?}"
