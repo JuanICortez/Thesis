@@ -200,7 +200,7 @@ fn a_rule_side_with_an_ellipsis_is_a_pattern_error() {
 }
 
 const DROP_ELSE_LHS: [&str; 3] = ["...", "(if ?c (body (return ?a)) ?e)", "..."];
-const DROP_ELSE_RHS: [&str; 3] = ["...", "(if ?c (body (return ?a)) (body))", "?e*"];
+const DROP_ELSE_RHS: [&str; 4] = ["...", "(if ?c (body (return ?a)) (body))", "?e*", "..."];
 
 fn shape_message(spec: RuleSpec) -> String {
     match named_r(spec).kind {
@@ -211,7 +211,7 @@ fn shape_message(spec: RuleSpec) -> String {
 
 #[test]
 fn a_token_list_rule_compiles() {
-    let spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &["...", DROP_ELSE_RHS[1], "?e*", "..."]);
+    let spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &DROP_ELSE_RHS);
     assert!(compile_rule(&spec).is_ok());
 }
 
@@ -253,11 +253,13 @@ fn an_rhs_segment_needs_a_non_empty_lhs_segment() {
 #[test]
 fn a_token_with_the_wrong_child_count_is_rejected() {
     let spec = RuleSpec::statements("r", &["(add ?a ?b ?c)"], &["(return ?a)"]);
-    let error = named_r(spec);
-    assert!(
-        matches!(error.kind, RuleErrorKind::Shape(_) | RuleErrorKind::Pattern { .. }),
-        "{error}"
-    );
+    assert!(shape_message(spec).contains("has 3 children, expected 2"));
+}
+
+#[test]
+fn a_nested_ellipsis_in_an_rhs_token_is_rejected() {
+    let spec = RuleSpec::statements("r", &DROP_ELSE_LHS, &["...", "(body ... (return ?a))", "..."]);
+    assert!(shape_message(spec).contains("only supported in searches"));
 }
 
 #[test]
