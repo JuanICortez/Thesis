@@ -1,0 +1,7 @@
+[
+  {
+    "name": "drop-else",
+    "lhs": ["...", "(if ?c (body (return ?a)) ?e)", "..."],
+    "rhs": ["...", "(if ?c (body (return ?a)) (body))", "?e*", "..."]
+  }
+]
