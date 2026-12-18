@@ -1,6 +1,7 @@
 use super::pattern::{body_order, parse_pattern, statement_tokens, SearchError};
 use super::CodeBase;
 
+use crate::lang::CSubset;
 use crate::span::Span;
 
 use slotted_egraphs::{ematch_all_with_roots, PoMatch, PoSearcher, Searcher, Subst};
@@ -15,7 +16,7 @@ pub struct Match {
 /// A statement-sequence match: the fork's match and, per pattern element, where its statement is.
 #[derive(Clone, Debug)]
 pub struct StatementMatch {
-    pub matched: PoMatch,
+    pub matched: PoMatch<CSubset>,
     pub spans: Vec<Vec<Span>>,
 }
 

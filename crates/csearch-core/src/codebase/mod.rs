@@ -83,7 +83,7 @@ impl CodeBase {
     }
 
     /// Lists, for each non-`...` token of `matched`, the spans of the statement that token took.
-    fn statement_spans(&self, matched: &PoMatch) -> Vec<Vec<Span>> {
+    fn statement_spans(&self, matched: &PoMatch<CSubset>) -> Vec<Vec<Span>> {
         matched
             .assignment
             .iter()

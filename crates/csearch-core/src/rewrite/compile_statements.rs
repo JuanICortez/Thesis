@@ -1,5 +1,6 @@
 use slotted_egraphs::{
-    MultiBind, PartialOrder, Pattern, PoSearcher, PoSpliceApplier, PoToken, Rewrite, SpliceToken,
+    MultiBind, PartialOrder, Pattern, PoSearcher, PoSpliceApplier, PoToken, Rewrite, SlotMap,
+    SpliceToken,
 };
 
 use super::compile::{check_shape, slots, variables, Rule};
@@ -28,12 +29,17 @@ fn segment_sizes(tokens: &[String]) -> Vec<usize> {
     sizes
 }
 
-/// Wraps an order into a slot-free `Body` node.
-fn body_of(order: PartialOrder) -> CSubset {
-    CSubset::Body(MultiBind {
-        slots: Vec::new(),
-        elem: order,
-    })
+/// Rebuilds a `Body` over `order`, keeping the binder of the matched body.
+fn rebuild_body(matched: &CSubset, to_pattern: &SlotMap, order: PartialOrder) -> CSubset {
+    let slots = match matched {
+        CSubset::Body(body) => body
+            .slots
+            .iter()
+            .map(|slot| to_pattern.get(*slot).unwrap_or(*slot))
+            .collect(),
+        _ => Vec::new(),
+    };
+    CSubset::Body(MultiBind { slots, elem: order })
 }
 
 /// Parses and shape-checks one pattern token.
@@ -130,7 +136,7 @@ pub(super) fn compile_statement_rule(
     let applier = PoSpliceApplier {
         rewrite,
         lhs_segments,
-        mk_po: body_of,
+        rebuild: rebuild_body,
         get_splice: splice_order,
     };
     Ok(Rewrite::from_parts(searcher, applier))
