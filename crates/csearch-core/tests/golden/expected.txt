@@ -1,0 +1,2161 @@
+=== desugar_compound_assign-01
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Sub
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Mul
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Div
+      │     ├─ Variable a
+      │     └─ Variable b
+      └─ Return
+         └─ Variable a
+
+=== desugar_compound_assign-02
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Sub
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Mul
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Div
+      │     ├─ Variable a
+      │     └─ Variable b
+      └─ Return
+         └─ Variable a
+
+=== desugar_compound_assign-03
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Mul
+      │     ├─ Variable a
+      │     └─ BinaryOp Add
+      │        ├─ Variable b
+      │        └─ Int 1
+      └─ Return
+         └─ Variable a
+
+=== desugar_compound_assign-04
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Mul
+      │     ├─ Variable a
+      │     └─ BinaryOp Add
+      │        ├─ Variable b
+      │        └─ Int 1
+      └─ Return
+         └─ Variable a
+
+=== desugar_compound_assign-05
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Sub
+      │     ├─ Variable a
+      │     └─ BinaryOp Sub
+      │        ├─ Variable b
+      │        └─ Int 1
+      └─ Return
+         └─ Variable a
+
+=== desugar_compound_assign-06
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Sub
+      │     ├─ Variable a
+      │     └─ BinaryOp Sub
+      │        ├─ Variable b
+      │        └─ Int 1
+      └─ Return
+         └─ Variable a
+
+=== desugar_compound_assign-07
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ BinaryOp Add
+      │        ├─ BinaryOp Mul
+      │        │  ├─ Variable b
+      │        │  └─ Int 2
+      │        └─ Int 1
+      └─ Return
+         └─ Variable a
+
+=== desugar_compound_assign-08
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ BinaryOp Add
+      │        ├─ BinaryOp Mul
+      │        │  ├─ Variable b
+      │        │  └─ Int 2
+      │        └─ Int 1
+      └─ Return
+         └─ Variable a
+
+=== desugar_compound_assign-09
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      ├─ If
+      │  ├─ Variable n
+      │  ├─ Then
+      │  │  └─ Assign
+      │  │     ├─ Variable n
+      │  │     └─ BinaryOp Add
+      │  │        ├─ Variable n
+      │  │        └─ Int 2
+      │  └─ Else
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Mul
+      │           ├─ Variable n
+      │           └─ Int 3
+      └─ Return
+         └─ Variable n
+
+=== desugar_compound_assign-10
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      ├─ If
+      │  ├─ Variable n
+      │  ├─ Then
+      │  │  └─ Assign
+      │  │     ├─ Variable n
+      │  │     └─ BinaryOp Add
+      │  │        ├─ Variable n
+      │  │        └─ Int 2
+      │  └─ Else
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Mul
+      │           ├─ Variable n
+      │           └─ Int 3
+      └─ Return
+         └─ Variable n
+
+=== desugar_compound_assign-11
+TranslationUnit
+└─ Function f params: [arr]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ CompoundAssign Add
+      │  ├─ Unsupported expression ArrayRef
+      │  └─ Int 1
+      └─ Return
+         └─ Variable i
+
+=== desugar_compound_assign-12
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration a
+      │  └─ Int 1
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ Int 1
+      └─ Return
+         └─ Variable a
+
+=== desugar_compound_assign-13
+TranslationUnit
+├─ Unsupported item Typedef
+└─ Function f params: []
+   └─ Compound
+      └─ Unsupported statement Goto
+
+=== desugar_compound_assign-14
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      └─ Assign
+         ├─ Variable a
+         └─ BinaryOp Add
+            ├─ Variable a
+            └─ Int 1
+
+=== desugar_incdec-01
+TranslationUnit
+└─ Function f params: [i]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Add
+      │     ├─ Variable i
+      │     └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Add
+      │     ├─ Variable i
+      │     └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Sub
+      │     ├─ Variable i
+      │     └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Sub
+      │     ├─ Variable i
+      │     └─ Int 1
+      └─ Return
+         └─ Variable i
+
+=== desugar_incdec-02
+TranslationUnit
+└─ Function f params: [i]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Add
+      │     ├─ Variable i
+      │     └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Add
+      │     ├─ Variable i
+      │     └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Sub
+      │     ├─ Variable i
+      │     └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Sub
+      │     ├─ Variable i
+      │     └─ Int 1
+      └─ Return
+         └─ Variable i
+
+=== desugar_incdec-03
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      ├─ If
+      │  ├─ Variable n
+      │  ├─ Then
+      │  │  └─ Assign
+      │  │     ├─ Variable n
+      │  │     └─ BinaryOp Add
+      │  │        ├─ Variable n
+      │  │        └─ Int 1
+      │  └─ Else
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== desugar_incdec-04
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      ├─ If
+      │  ├─ Variable n
+      │  ├─ Then
+      │  │  └─ Assign
+      │  │     ├─ Variable n
+      │  │     └─ BinaryOp Add
+      │  │        ├─ Variable n
+      │  │        └─ Int 1
+      │  └─ Else
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== desugar_incdec-05
+TranslationUnit
+└─ Function f params: [p]
+   └─ Compound
+      ├─ IncDec Inc
+      │  └─ Unsupported expression StructRef
+      └─ Return
+         └─ Int 0
+
+=== desugar_incdec-06
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ Declaration j
+      │  └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable j
+
+=== desugar_incdec-07
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      └─ Assign
+         ├─ Variable a
+         └─ BinaryOp Add
+            ├─ Variable a
+            └─ Int 1
+
+=== for_to_while-01
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-02
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-03
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ While
+      │  ├─ Int 1
+      │  └─ Body
+      │     └─ ExprStmt
+      │        └─ Call g
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-04
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ While
+      │  ├─ Int 1
+      │  └─ Body
+      │     └─ ExprStmt
+      │        └─ Call g
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-05
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ Declaration j
+      │  └─ Variable n
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable j
+      │  └─ Body
+      │     ├─ Assign
+      │     │  ├─ Variable i
+      │     │  └─ BinaryOp Add
+      │     │     ├─ Variable i
+      │     │     └─ Int 1
+      │     └─ Assign
+      │        ├─ Variable j
+      │        └─ BinaryOp Sub
+      │           ├─ Variable j
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-06
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ Declaration j
+      │  └─ Variable n
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable j
+      │  └─ Body
+      │     ├─ Assign
+      │     │  ├─ Variable i
+      │     │  └─ BinaryOp Add
+      │     │     ├─ Variable i
+      │     │     └─ Int 1
+      │     └─ Assign
+      │        ├─ Variable j
+      │        └─ BinaryOp Sub
+      │           ├─ Variable j
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-07
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ If
+      │  ├─ Variable n
+      │  └─ Then
+      │     ├─ Declaration i
+      │     │  └─ Int 0
+      │     └─ While
+      │        ├─ BinaryOp Lt
+      │        │  ├─ Variable i
+      │        │  └─ Variable n
+      │        └─ Body
+      │           ├─ Declaration j
+      │           │  └─ Int 0
+      │           ├─ While
+      │           │  ├─ BinaryOp Lt
+      │           │  │  ├─ Variable j
+      │           │  │  └─ Variable i
+      │           │  └─ Body
+      │           │     ├─ ExprStmt
+      │           │     │  └─ Call g
+      │           │     │     └─ Variable j
+      │           │     └─ Assign
+      │           │        ├─ Variable j
+      │           │        └─ BinaryOp Add
+      │           │           ├─ Variable j
+      │           │           └─ Int 1
+      │           └─ Assign
+      │              ├─ Variable i
+      │              └─ BinaryOp Add
+      │                 ├─ Variable i
+      │                 └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-08
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ If
+      │  ├─ Variable n
+      │  └─ Then
+      │     ├─ Declaration i
+      │     │  └─ Int 0
+      │     └─ While
+      │        ├─ BinaryOp Lt
+      │        │  ├─ Variable i
+      │        │  └─ Variable n
+      │        └─ Body
+      │           ├─ Declaration j
+      │           │  └─ Int 0
+      │           ├─ While
+      │           │  ├─ BinaryOp Lt
+      │           │  │  ├─ Variable j
+      │           │  │  └─ Variable i
+      │           │  └─ Body
+      │           │     ├─ ExprStmt
+      │           │     │  └─ Call g
+      │           │     │     └─ Variable j
+      │           │     └─ Assign
+      │           │        ├─ Variable j
+      │           │        └─ BinaryOp Add
+      │           │           ├─ Variable j
+      │           │           └─ Int 1
+      │           └─ Assign
+      │              ├─ Variable i
+      │              └─ BinaryOp Add
+      │                 ├─ Variable i
+      │                 └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-09
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable n
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable n
+      │     │     │  └─ BinaryOp Sub
+      │     │     │     ├─ Variable n
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable n
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-10
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable n
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable n
+      │     │     │  └─ BinaryOp Sub
+      │     │     │     ├─ Variable n
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable n
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-11
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable j
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable i
+      │     │  ├─ Then
+      │     │  │  ├─ Assign
+      │     │  │  │  ├─ Variable i
+      │     │  │  │  └─ BinaryOp Add
+      │     │  │  │     ├─ Variable i
+      │     │  │  │     └─ Int 1
+      │     │  │  ├─ Assign
+      │     │  │  │  ├─ Variable j
+      │     │  │  │  └─ BinaryOp Sub
+      │     │  │  │     ├─ Variable j
+      │     │  │  │     └─ Int 1
+      │     │  │  └─ Continue
+      │     │  └─ Else
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable i
+      │     │     │  └─ BinaryOp Add
+      │     │     │     ├─ Variable i
+      │     │     │     └─ Int 1
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable j
+      │     │     │  └─ BinaryOp Sub
+      │     │     │     ├─ Variable j
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     ├─ Assign
+      │     │  ├─ Variable i
+      │     │  └─ BinaryOp Add
+      │     │     ├─ Variable i
+      │     │     └─ Int 1
+      │     └─ Assign
+      │        ├─ Variable j
+      │        └─ BinaryOp Sub
+      │           ├─ Variable j
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-12
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     ├─ While
+      │     │  ├─ Variable n
+      │     │  └─ Body
+      │     │     └─ Continue
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-13
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable n
+      │     │  └─ Then
+      │     │     └─ Break
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-14
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     ├─ Unsupported statement Switch
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-15
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Int 3
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Int 3
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call h
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-16
+TranslationUnit
+└─ Function f params: [i]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Int 3
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Int 3
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-17
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      └─ While
+         ├─ Int 1
+         └─ Body
+
+=== do_while_to_while-01
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable n
+      │  │  └─ Int 5
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== do_while_to_while-02
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable n
+      │  │  └─ Int 5
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== do_while_to_while-03
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     └─ If
+      │        ├─ Variable n
+      │        ├─ Then
+      │        │  └─ Continue
+      │        └─ Else
+      │           └─ Break
+      └─ Return
+         └─ Int 0
+
+=== do_while_to_while-04
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ If
+      │  ├─ Variable n
+      │  └─ Then
+      │     └─ While
+      │        ├─ Variable n
+      │        └─ Body
+      │           └─ While
+      │              ├─ Variable n
+      │              └─ Body
+      │                 └─ Assign
+      │                    ├─ Variable n
+      │                    └─ BinaryOp Sub
+      │                       ├─ Variable n
+      │                       └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== do_while_to_while-05
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Call g
+      │  │  └─ Variable n
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== do_while_to_while-06
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Unsupported expression TernaryOp
+      │  └─ Body
+      │     └─ Unsupported statement Switch
+      └─ Return
+         └─ Int 0
+
+=== do_while_to_while-07
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      └─ While
+         ├─ Call g
+         └─ Body
+
+=== testing-01
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      └─ Return
+         └─ Int 1
+
+=== testing-02
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Declaration c
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Assign
+      │  ├─ Variable c
+      │  └─ Call g
+      │     ├─ Variable c
+      │     └─ Int 1
+      └─ Return
+         └─ Variable c
+
+=== testing-03
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration a
+      ├─ Declaration b
+      │  └─ Int 2
+      └─ Return
+         └─ Variable b
+
+=== testing-04
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration a
+      │  └─ Int 0
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ Int 1
+      └─ Return
+         └─ Variable a
+
+=== testing-05
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Add
+      │     ├─ Variable i
+      │     └─ Int 1
+      └─ Return
+         └─ Variable i
+
+=== testing-06
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Int 10
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== testing-07
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== testing-08
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Int 0
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable n
+      │     │  └─ Then
+      │     │     └─ Continue
+      │     └─ ExprStmt
+      │        └─ Call g
+      │           └─ Variable n
+      └─ Return
+         └─ Int 0
+
+=== testing-09
+TranslationUnit
+└─ Function f params: [x]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable x
+      │  └─ Body
+      │     ├─ Declaration x
+      │     │  └─ Call g
+      │     └─ ExprStmt
+      │        └─ Call h
+      │           └─ Variable x
+      └─ Return
+         └─ Int 0
+
+=== testing-10
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Int 10
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable i
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable i
+      │     │     │  └─ BinaryOp Add
+      │     │     │     ├─ Variable i
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== testing-11
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ ExprStmt
+      │  └─ Call g
+      ├─ Declaration a
+      │  └─ Call h
+      └─ Return
+         └─ Variable a
+
+=== testing-12
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Unsupported statement Compound
+      ├─ Unsupported statement Compound
+      └─ Return
+         └─ Int 0
+
+=== testing-13
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     ├─ Declaration a
+      │     ├─ Assign
+      │     │  ├─ Variable a
+      │     │  └─ Call g
+      │     │     └─ Variable n
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Variable a
+      └─ Return
+         └─ Variable n
+
+=== testing-14
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      └─ If
+         ├─ Variable n
+         ├─ Then
+         │  ├─ Declaration a
+         │  │  └─ Call g
+         │  │     └─ Variable n
+         │  └─ Return
+         │     └─ Variable a
+         └─ Else
+            └─ Return
+               └─ Int 0
+
+=== testing-15
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ BinaryOp Lt
+      │     │  │  ├─ Variable n
+      │     │  │  └─ Int 2
+      │     │  └─ Then
+      │     │     └─ Break
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== testing-16
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Int 10
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== testing-17
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      └─ Unsupported statement Compound
+
+=== testing-18
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      └─ Return
+         └─ BinaryOp Add
+            ├─ Variable a
+            └─ Int 9
+
+=== testing-19
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      └─ Return
+         └─ BinaryOp Div
+            ├─ Int 1
+            └─ Int 0
+
+=== testing-20
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      └─ Return
+         └─ BinaryOp Add
+            ├─ Int 9223372036854775807
+            └─ Int 1
+
+=== testing-21
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable n
+      │  │  └─ Int 10
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Int 3
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Add
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== testing-22
+TranslationUnit
+├─ Unsupported item Typedef
+├─ Unsupported item Decl
+└─ Function f params: []
+   └─ Compound
+      └─ Return
+         └─ Int 1
+
+=== for_to_while-spike-01
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable n
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable n
+      │  │  └─ Int 9
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable n
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Add
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== for_to_while-spike-02
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ Declaration j
+      │  └─ Variable n
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable j
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-03
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 2
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-04
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ While
+      │     │  ├─ Variable n
+      │     │  └─ Body
+      │     │     └─ Continue
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-05
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ Declaration j
+      │     │  └─ Int 0
+      │     ├─ While
+      │     │  ├─ BinaryOp Lt
+      │     │  │  ├─ Variable j
+      │     │  │  └─ Variable n
+      │     │  └─ Body
+      │     │     ├─ ExprStmt
+      │     │     │  └─ Call g
+      │     │     │     ├─ Variable i
+      │     │     │     └─ Variable j
+      │     │     └─ Assign
+      │     │        ├─ Variable j
+      │     │        └─ BinaryOp Add
+      │     │           ├─ Variable j
+      │     │           └─ Int 1
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-06
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable i
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable i
+      │     │     │  └─ BinaryOp Add
+      │     │     │     ├─ Variable i
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-07
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable i
+      │     │  ├─ Then
+      │     │  │  ├─ Assign
+      │     │  │  │  ├─ Variable i
+      │     │  │  │  └─ BinaryOp Add
+      │     │  │  │     ├─ Variable i
+      │     │  │  │     └─ Int 1
+      │     │  │  └─ Continue
+      │     │  └─ Else
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable i
+      │     │     │  └─ BinaryOp Add
+      │     │     │     ├─ Variable i
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-08
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ While
+      │     │  ├─ Variable n
+      │     │  └─ Body
+      │     │     └─ Continue
+      │     ├─ If
+      │     │  ├─ Variable i
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable i
+      │     │     │  └─ BinaryOp Add
+      │     │     │     ├─ Variable i
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-09
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ Declaration j
+      │     │  └─ Int 0
+      │     ├─ While
+      │     │  ├─ BinaryOp Lt
+      │     │  │  ├─ Variable j
+      │     │  │  └─ Variable n
+      │     │  └─ Body
+      │     │     ├─ If
+      │     │     │  ├─ Variable j
+      │     │     │  └─ Then
+      │     │     │     ├─ Assign
+      │     │     │     │  ├─ Variable j
+      │     │     │     │  └─ BinaryOp Add
+      │     │     │     │     ├─ Variable j
+      │     │     │     │     └─ Int 1
+      │     │     │     └─ Continue
+      │     │     └─ Assign
+      │     │        ├─ Variable j
+      │     │        └─ BinaryOp Add
+      │     │           ├─ Variable j
+      │     │           └─ Int 1
+      │     ├─ If
+      │     │  ├─ Variable i
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable i
+      │     │     │  └─ BinaryOp Add
+      │     │     │     ├─ Variable i
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-10
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable i
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable i
+      │     │     │  └─ BinaryOp Add
+      │     │     │     ├─ Variable i
+      │     │     │     └─ Int 2
+      │     │     └─ Continue
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 2
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-11
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ Declaration j
+      │  └─ Variable n
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable j
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable i
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable i
+      │     │     │  └─ BinaryOp Add
+      │     │     │     ├─ Variable i
+      │     │     │     └─ Int 1
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable j
+      │     │     │  └─ BinaryOp Sub
+      │     │     │     ├─ Variable j
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     ├─ Assign
+      │     │  ├─ Variable i
+      │     │  └─ BinaryOp Add
+      │     │     ├─ Variable i
+      │     │     └─ Int 1
+      │     └─ Assign
+      │        ├─ Variable j
+      │        └─ BinaryOp Sub
+      │           ├─ Variable j
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-12
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ Variable n
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable n
+      │     │     │  └─ BinaryOp Sub
+      │     │     │     ├─ Variable n
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable n
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-13
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== for_to_while-spike-14
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable n
+      │  └─ Body
+      │     ├─ ExprStmt
+      │     │  └─ Call g
+      │     │     └─ Variable n
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== equivalence-spike-01
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Sub
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Mul
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Div
+      │     ├─ Variable a
+      │     └─ Variable b
+      └─ Return
+         └─ Variable a
+
+=== equivalence-spike-02
+TranslationUnit
+└─ Function f params: [p]
+   └─ Compound
+      ├─ CompoundAssign Add
+      │  ├─ Unsupported expression UnaryOp
+      │  └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== equivalence-spike-03
+TranslationUnit
+└─ Function f params: []
+   └─ Compound
+      ├─ Declaration s
+      │  └─ Int 0
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Int 10
+      │  └─ Body
+      │     ├─ Assign
+      │     │  ├─ Variable s
+      │     │  └─ BinaryOp Add
+      │     │     ├─ Variable s
+      │     │     └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 2
+      └─ Return
+         └─ Variable s
+
+=== equivalence-spike-04
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ Unsupported expression Assignment
+      └─ Return
+         └─ Variable a
+
+=== equivalence-spike-05
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Mul
+      │     ├─ Variable a
+      │     └─ BinaryOp Add
+      │        ├─ Variable b
+      │        └─ Int 1
+      └─ Return
+         └─ Variable a
+
+=== do_while-spike-01
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ BinaryOp Gt
+      │  │  ├─ Variable n
+      │  │  └─ Int 0
+      │  └─ Body
+      │     └─ While
+      │        ├─ BinaryOp Gt
+      │        │  ├─ Variable n
+      │        │  └─ Int 3
+      │        └─ Body
+      │           └─ Assign
+      │              ├─ Variable n
+      │              └─ BinaryOp Sub
+      │                 ├─ Variable n
+      │                 └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== do_while-spike-02
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ BinaryOp Gt
+      │  │  ├─ Variable n
+      │  │  └─ Int 0
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable n
+      │        └─ BinaryOp Sub
+      │           ├─ Variable n
+      │           └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== do_while-spike-03
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ While
+      │  ├─ Unsupported expression UnaryOp
+      │  └─ Body
+      │     ├─ Declaration i
+      │     │  └─ Int 0
+      │     └─ While
+      │        ├─ BinaryOp Lt
+      │        │  ├─ Variable i
+      │        │  └─ Variable n
+      │        └─ Body
+      │           ├─ ExprStmt
+      │           │  └─ Call g
+      │           │     └─ Variable i
+      │           └─ Assign
+      │              ├─ Variable i
+      │              └─ BinaryOp Add
+      │                 ├─ Variable i
+      │                 └─ Int 1
+      └─ Return
+         └─ Variable n
+
+=== hoist_incdec-spike-01
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-02
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Variable j
+      ├─ Assign
+      │  ├─ Variable j
+      │  └─ BinaryOp Add
+      │     ├─ Variable j
+      │     └─ Int 1
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-03
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-04
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Variable j
+      ├─ Assign
+      │  ├─ Variable j
+      │  └─ BinaryOp Sub
+      │     ├─ Variable j
+      │     └─ Int 1
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-05
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-06
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable j
+      │  └─ BinaryOp Add
+      │     ├─ Variable j
+      │     └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Variable j
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-07
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-08
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable j
+      │  └─ BinaryOp Sub
+      │     ├─ Variable j
+      │     └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Variable j
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-09
+TranslationUnit
+└─ Function f params: [a, i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Unsupported expression ArrayRef
+      │  └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Int 0
+
+=== hoist_incdec-spike-10
+TranslationUnit
+└─ Function f params: [a, i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Unsupported expression ArrayRef
+      │  └─ Variable j
+      ├─ Assign
+      │  ├─ Variable j
+      │  └─ BinaryOp Add
+      │     ├─ Variable j
+      │     └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== hoist_incdec-spike-11
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable i
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-12
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable i
+      │  └─ Body
+      │     ├─ Assign
+      │     │  ├─ Variable i
+      │     │  └─ Variable j
+      │     └─ Assign
+      │        ├─ Variable j
+      │        └─ BinaryOp Add
+      │           ├─ Variable j
+      │           └─ Int 1
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-13
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ If
+      │  ├─ Variable i
+      │  └─ Then
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-14
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable i
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-15
+TranslationUnit
+└─ Function f params: [p, i]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-16
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ While
+      │  ├─ Variable i
+      │  └─ Body
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ Unsupported expression UnaryOp
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-17
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable j
+      │  └─ BinaryOp Add
+      │     ├─ Variable j
+      │     └─ Int 1
+      ├─ Assign
+      │  ├─ Variable i
+      │  └─ BinaryOp Add
+      │     ├─ Variable j
+      │     └─ Int 1
+      └─ Return
+         └─ Variable i
+
+=== hoist_incdec-spike-18
+TranslationUnit
+└─ Function f params: [i, j]
+   └─ Compound
+      ├─ Declaration k
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable k
+      │  │  └─ Int 3
+      │  └─ Body
+      │     ├─ Assign
+      │     │  ├─ Variable i
+      │     │  └─ Unsupported expression UnaryOp
+      │     └─ Assign
+      │        ├─ Variable k
+      │        └─ BinaryOp Add
+      │           ├─ Variable k
+      │           └─ Int 1
+      └─ Return
+         └─ Variable i
+
+=== spans-spike-01
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ Assign
+      │  ├─ Variable a
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ Variable b
+      └─ Return
+         └─ Variable a
+
+=== basic.c
+TranslationUnit
+└─ Function sum params: [a, b]
+   └─ Compound
+      ├─ Declaration c
+      │  └─ BinaryOp Add
+      │     ├─ Variable a
+      │     └─ Variable b
+      ├─ Declaration d
+      │  └─ BinaryOp Mul
+      │     ├─ Variable a
+      │     └─ Variable b
+      └─ Return
+         └─ BinaryOp Add
+            ├─ Variable d
+            └─ Variable c
+
+=== if-samples.c
+TranslationUnit
+├─ Unsupported item preproc_include
+├─ Function main params: []
+│  └─ Compound
+│     ├─ Declaration x
+│     │  └─ Int 2
+│     ├─ Declaration y
+│     │  └─ Int 6
+│     ├─ If
+│     │  ├─ BinaryOp Gt
+│     │  │  ├─ Variable x
+│     │  │  └─ Int 1
+│     │  └─ Then
+│     │     └─ If
+│     │        ├─ BinaryOp Lt
+│     │        │  ├─ Variable y
+│     │        │  └─ Int 5
+│     │        └─ Then
+│     │           └─ ExprStmt
+│     │              └─ Call printf
+│     │                 └─ String "Inside\n"
+│     └─ Return
+│        └─ Int 0
+└─ Function clamp params: [x, lo, hi]
+   └─ Compound
+      ├─ If
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable x
+      │  │  └─ Variable lo
+      │  ├─ Then
+      │  │  └─ Return
+      │  │     └─ Variable lo
+      │  └─ Else
+      │     └─ If
+      │        ├─ BinaryOp Gt
+      │        │  ├─ Variable x
+      │        │  └─ Variable hi
+      │        └─ Then
+      │           └─ Return
+      │              └─ Variable hi
+      └─ Return
+         └─ Variable x
+
+=== rules-demo.c
+TranslationUnit
+├─ Function double_it params: [x]
+│  └─ Compound
+│     └─ Return
+│        └─ BinaryOp Mul
+│           ├─ Variable x
+│           └─ Int 2
+├─ Function is_bigger params: [a, b]
+│  └─ Compound
+│     └─ Return
+│        └─ BinaryOp Gt
+│           ├─ Variable a
+│           └─ Variable b
+├─ Function cancel params: [x]
+│  └─ Compound
+│     └─ Return
+│        └─ BinaryOp Div
+│           ├─ BinaryOp Mul
+│           │  ├─ Variable x
+│           │  └─ Int 2
+│           └─ Int 2
+├─ Function cancel_zero params: [x]
+│  └─ Compound
+│     └─ Return
+│        └─ BinaryOp Div
+│           ├─ BinaryOp Mul
+│           │  ├─ Variable x
+│           │  └─ Int 0
+│           └─ Int 0
+└─ Function plain_sum params: [a, b]
+   └─ Compound
+      └─ Return
+         └─ BinaryOp Add
+            ├─ Variable a
+            └─ Variable b
+
