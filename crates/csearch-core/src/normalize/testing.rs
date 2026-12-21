@@ -45,16 +45,13 @@ pub const CORPUS: &[&str] = &[
     "int f(int n) { do { if (n) { continue; } g(n); } while (0); return 0; }",
     "int f(int x) { do { int x = g(); h(x); } while (x); return 0; }",
     "int f(void) { for (int i = 0; i < 10; i++) { if (i) continue; g(i); } return 0; }",
-    // hoist_declarations — a declaration to lift past a statement, the
-    // sibling-collision case, and the uninitialized-inside-a-loop trap
+    // declarations: one after a statement, sibling blocks that reuse a name,
+    // and an uninitialized one inside a loop
     "int f(void) { g(); int a = h(); return a; }",
     "int f(void) { { int a = 1; g(a); } { int a = 2; g(a); } return 0; }",
     "int f(int n) { while (n) { int a; a = g(n); n = n - a; } return n; }",
-    // `if` and `while`, now that stage 1 models both. A declaration inside a
-    // branch or a loop body is what hoist_declarations has to lift out and
-    // flatten_blocks has to leave alone. The `for` entries above do not cover
-    // this: a `for` is still `Unsupported`, so everything inside one — the `if`
-    // included — is invisible to a pass.
+    // `if` and `while`, now that stage 1 models both: a declaration inside a
+    // branch or a loop body.
     "int f(int n) { if (n) { int a = g(n); return a; } else { return 0; } }",
     "int f(int n) { while (n) { if (n < 2) { break; } n = n - 1; } return n; }",
     // `for_to_while`'s output shape, written by hand: the pass has a target
