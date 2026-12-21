@@ -35,10 +35,10 @@ mod do_while_to_while;
 mod flatten_blocks;
 mod for_to_while;
 mod hoist_declarations;
-mod walk;
+pub(crate) mod walk;
 
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 
 use crate::cast::TranslationUnit;
 
@@ -76,18 +76,9 @@ pub fn normalize(unit: TranslationUnit) -> TranslationUnit {
 
 #[cfg(test)]
 mod tests {
-    use super::testing::{lower, CORPUS};
+    use super::testing::{lower, unsupported_counts, CORPUS};
     use super::*;
-    use crate::cast::{collect_unsupported, dump};
-    use std::collections::HashMap;
-
-    fn unsupported_counts(unit: &TranslationUnit) -> HashMap<String, usize> {
-        let mut counts = HashMap::new();
-        for found in collect_unsupported(unit) {
-            *counts.entry(found.kind).or_insert(0) += 1;
-        }
-        counts
-    }
+    use crate::cast::dump;
 
     /// Contract 2. Compared through `dump`, which ignores spans — a pass that
     /// rebuilds a statement will not reproduce the original byte offsets.
