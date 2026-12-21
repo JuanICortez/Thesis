@@ -1,16 +1,15 @@
 //! The front half of the pipeline as one call, so no entry point can skip a stage.
 use crate::cast::TranslationUnit;
 use crate::fold::fold_constants;
-use crate::normalize::normalize;
 use crate::source_rewrite::{rewrite_source, SpanMap};
 use crate::subset::{lower_translation_unit, LoweredUnit};
 use crate::translate::build_translation_unit;
 
-/// Rewrites `src`, translates it to a CAst, normalizes it and folds its constants.
+/// Rewrites `src`, translates it to a CAst and folds its constants.
 /// The unit's spans are in the rewritten text; the returned map takes them back to `src`.
 pub fn prepare_mapped(src: &str) -> (TranslationUnit, SpanMap) {
     let rewritten = rewrite_source(src);
-    let unit = fold_constants(normalize(build_translation_unit(&rewritten.text)));
+    let unit = fold_constants(build_translation_unit(&rewritten.text));
     (unit, rewritten.map)
 }
 
@@ -32,19 +31,18 @@ mod tests {
     use super::*;
     use crate::cast::dump;
     use crate::fold::fold_constants;
-    use crate::normalize::normalize;
-    use crate::translate::build_translation_unit;
+        use crate::translate::build_translation_unit;
 
     const SRC: &str = "int f(int n) { int i = 0; i += 1 + 1; return i; }";
 
     #[test]
-    fn prepare_runs_translate_normalize_and_fold_in_order() {
-        let expected = fold_constants(normalize(build_translation_unit(SRC)));
+    fn prepare_runs_rewrite_translate_and_fold_in_order() {
+        let expected = fold_constants(build_translation_unit(&rewrite_source(SRC).text));
         assert_eq!(dump(&prepare(SRC)), dump(&expected));
     }
 
     #[test]
-    fn prepare_folds_after_normalize_has_exposed_the_constant() {
+    fn prepare_folds_after_rewriting_has_exposed_the_constant() {
         let dumped = dump(&prepare(SRC));
         assert!(dumped.contains("Int 2"), "{dumped}");
         assert!(!dumped.contains("CompoundAssign"), "{dumped}");

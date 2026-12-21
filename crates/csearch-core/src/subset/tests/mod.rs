@@ -9,7 +9,7 @@ use crate::analysis::CAnalysis;
 use crate::cast::{ExprKind, Expression, Function, Identifier, StmtKind, TranslationUnit};
 use crate::lang::CSubset;
 use crate::translate::build_translation_unit;
-use crate::normalize::normalize;
+use crate::source_rewrite::rewrite_source;
 use crate::span::{Span, SpanTree};
 
 use slotted_egraphs::{EGraph, MultiBind, PartialOrder, RecExpr, Slot, Symbol};
@@ -51,8 +51,13 @@ fn slot_of(re: &RecExpr<CSubset>) -> Slot {
     }
 }
 
+/// Translates `src` after the source rewrite, with no constant folding.
+fn rewritten_unit(src: &str) -> TranslationUnit {
+    build_translation_unit(&rewrite_source(src).text)
+}
+
 fn function_of(src: &str) -> Function {
-    let unit = normalize(build_translation_unit(src));
+    let unit = rewritten_unit(src);
     let function = unit.functions().next().expect("one function").clone();
     function
 }

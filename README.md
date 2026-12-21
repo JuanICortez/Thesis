@@ -20,16 +20,16 @@ csearch/                              ← repo root, Cargo workspace
 ## Pipeline
 
 ```
-C source ─TreeCParser→ treecparser AST ─translate→ CAst ─normalize→ CAst (simplified) ─fold→ CAst (constants folded) ─subset→ RecExpr + SpanTree ─load→ e-graph ─search→ matches + spans
+C source ─source_rewrite→ C source + span map ─TreeCParser→ treecparser AST ─translate→ CAst ─fold→ CAst (constants folded) ─subset→ RecExpr + SpanTree ─load→ e-graph ─search→ matches + spans
 ```
 
 | Stage | Module (`csearch-core/src`) | Role |
 |---|---|---|
+| 0 | `source_rewrite/` | C text → C text. Built-in ast-grep rules (YAML under `rules/`) desugar `+=`, `i++;`, `for`, `do`-`while`, value-position `++`/`--` and comma statements, in fixed phases. A `SpanMap` takes spans in the rewritten text back to the original; `LoweredUnit::remap_spans` applies it, so every reported span is in the source the user wrote. The rules are internal: there is no way to add or change them from the CLI or Python |
 | Parse | `treecparser` (dependency) | C source → tree-sitter CST → `treecparser::ast::Kind` |
 | 1 | `translate/` | `Kind` → CAst. Translation only; unmodelled constructs become `Unsupported`, never dropped |
-| 2 | `normalize/` | CAst → CAst. Meaning-preserving (for search) rewrite passes, one per file, listed in `PASSES` |
-| 2b | `fold.rs` | CAst → CAst. Constant folding: `+ - * / % << >>` over integer literals become one literal (`1 + 1` is stored as `2`); anything undefined or overflowing is left as written. Runs after `normalize`; `pipeline.rs` chains the stages |
-| 3 | `subset/` | Normalized CAst → `RecExpr<CSubset>` and `SpanTree`. The only lossy stage: a function it cannot lower is skipped and reported |
+| 2 | `fold.rs` | CAst → CAst. Constant folding: `+ - * / % << >>` over integer literals become one literal (`1 + 1` is stored as `2`); anything undefined or overflowing is left as written. `pipeline.rs` chains the stages |
+| 3 | `subset/` | CAst → `RecExpr<CSubset>` and `SpanTree`. The only lossy stage: a function it cannot lower is skipped and reported |
 | Search | `codebase/` | `CodeBase::load` builds the e-graph with a span on every class; `search_expr` and `search_statements` match S-expression patterns and return the source spans |
 
 `cast/` is not a stage: it holds the tree the stages pass between, plus a printer (`print.rs`) and a tree dump (`dump.rs`).

@@ -1,9 +1,9 @@
 //! Stage 1: C source → CAst.
 //!
 //! Translation only — no semantic rewriting happens here. Rewriting is
-//! [`crate::normalize`]'s job, and keeping the two apart is the point of the
-//! split: this module changes when the C *grammar* coverage changes, that one
-//! when a *rewrite* changes.
+//! [`crate::source_rewrite`]'s job, and keeping the two apart is the point of
+//! the split: this module changes when the C *grammar* coverage changes, that
+//! one when a *rewrite* changes.
 //!
 //! Contract: total, never panics, never silently drops. Anything not modelled
 //! becomes an `Unsupported` node rather than nothing. An `Unsupported` label

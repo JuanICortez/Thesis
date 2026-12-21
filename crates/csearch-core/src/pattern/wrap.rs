@@ -1,4 +1,4 @@
-//! Wraps a C fragment into one function and runs it through translate, normalize and lower.
+//! Wraps a C fragment into one function and runs it through rewrite, translate and lower.
 
 use slotted_egraphs::RecExpr;
 use treecparser::{parse, Mode};
@@ -77,7 +77,7 @@ fn body_elements(lowered: RecExpr<CSubset>) -> Result<Vec<RecExpr<CSubset>>, Pat
         .ok_or_else(|| PatternError::WrongShape("the function has no body".to_string()))
 }
 
-/// Wraps `fragment` between `prefix` and `suffix` into one function, then translates, normalizes and lowers it.
+/// Wraps `fragment` between `prefix` and `suffix` into one function, then rewrites, translates and lowers it.
 /// Returns that function's body elements and its binders.
 pub(super) fn lower_wrapped(
     prefix: &str,

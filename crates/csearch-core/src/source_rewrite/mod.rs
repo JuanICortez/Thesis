@@ -7,7 +7,7 @@ mod span_map;
 #[cfg(test)]
 mod rule_tests;
 
-use ast_grep_core::tree_sitter::LanguageExt;
+use ast_grep_core::tree_sitter::{LanguageExt, StrDoc};
 use ast_grep_language::SupportLang;
 
 use expand::expand;
@@ -25,12 +25,9 @@ pub struct Rewritten {
 }
 
 /// Rewrites `src` with every built-in rule, in phases, and returns the new text with its span map.
-/// Source that does not parse cleanly is returned unchanged.
+/// A match that lies in or contains a syntax error is left as it is.
 pub fn rewrite_source(src: &str) -> Rewritten {
     let mut out = Rewritten { text: src.to_string(), map: SpanMap::identity(), reached_fixed_point: true };
-    if has_syntax_error(src) {
-        return out;
-    }
     for phase in rules::phases() {
         let (text, map, done) = run_phase(&out.text, phase);
         out.text = text;
@@ -40,8 +37,9 @@ pub fn rewrite_source(src: &str) -> Rewritten {
     out
 }
 
-fn has_syntax_error(src: &str) -> bool {
-    SupportLang::C.ast_grep(src).root().dfs().any(|node| node.is_error() || node.is_missing())
+/// True when `node` sits inside a syntax error or holds one.
+fn touches_error(node: &ast_grep_core::Node<'_, StrDoc<SupportLang>>) -> bool {
+    node.ancestors().any(|a| a.is_error()) || node.dfs().any(|n| n.is_error() || n.is_missing())
 }
 
 /// A match found in one round: the replaced range, the inserted text and its copy segments.
@@ -83,6 +81,9 @@ fn find_edits(text: &str, rules: &[CompiledRule]) -> Vec<PendingEdit> {
     let mut edits = Vec::new();
     for rule in rules {
         for found in root.root().find_all(&rule.config.matcher) {
+            if touches_error(found.get_node()) {
+                continue;
+            }
             // Only the position and length of the replaced node are taken from ast-grep.
             let edit = found.make_edit(&rule.config.matcher, &rule.config.fixer[0]);
             let (inserted, copies) = expand(&rule.template, found.get_env(), text);
@@ -127,11 +128,8 @@ fn apply(text: &str, edits: Vec<PendingEdit>) -> (String, Vec<EditRecord>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cast::dump;
-    use crate::normalize::normalize;
-    use crate::normalize::testing::unsupported_counts;
     use crate::span::Span;
-    use crate::testing::{golden_cases, CORPUS};
+    use crate::testing::{golden_cases, unsupported_counts, CORPUS};
     use crate::translate::build_translation_unit;
 
     /// Every input the contract tests run over: the shared corpus and the golden cases.
@@ -155,11 +153,20 @@ mod tests {
     }
 
     #[test]
-    fn source_with_a_syntax_error_is_returned_unrewritten() {
+    fn constructs_inside_a_broken_region_are_not_rewritten() {
         let src = "int f( { a += 1; for (";
         let out = rewrite_source(src);
         assert_eq!(out.text, src);
         assert_eq!(out.map.to_original(Span::new(5, 9)), Span::new(5, 9));
+    }
+
+    #[test]
+    fn clean_code_next_to_a_syntax_error_is_still_rewritten() {
+        let src = "int f(int n) { n += 1; return n; } int g( {";
+        let out = rewrite_source(src);
+        assert!(out.text.contains("n = n + (1);"), "{}", out.text);
+        let original = out.map.to_original(span_of(&out.text, "n + (1)"));
+        assert_eq!(original.slice(src), "n += 1");
     }
 
     #[test]
@@ -179,25 +186,6 @@ mod tests {
         let out = rewrite_source(src);
         let original = out.map.to_original(span_of(&out.text, "while ("));
         assert_eq!(original.slice(src), "for (int i = 0; i < n; i++) { g(i); }");
-    }
-
-    fn unsupported_total(unit: &crate::cast::TranslationUnit) -> usize {
-        unsupported_counts(unit).values().sum()
-    }
-
-    /// The rules may differ from the Rust passes only by modelling something the passes left
-    /// `Unsupported` (value-position `++`/`--`); everywhere else the two must agree.
-    #[test]
-    fn rewrite_then_normalize_agrees_with_normalize_alone() {
-        for src in inputs() {
-            let rewritten = rewrite_source(&src);
-            let with_rules = normalize(build_translation_unit(&rewritten.text));
-            let without = normalize(build_translation_unit(&src));
-            if unsupported_total(&with_rules) < unsupported_total(&without) {
-                continue;
-            }
-            assert_eq!(dump(&with_rules), dump(&without), "differs on:\n{src}\n  -> {}", rewritten.text);
-        }
     }
 
     #[test]

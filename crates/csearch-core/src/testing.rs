@@ -1,4 +1,22 @@
 //! Shared test fixtures for the front half of the pipeline.
+use std::collections::HashMap;
+
+use crate::cast::{collect_unsupported, TranslationUnit};
+use crate::translate::build_translation_unit;
+
+/// Translates `src` to a CAst with no rewriting.
+pub fn lower(src: &str) -> TranslationUnit {
+    build_translation_unit(src)
+}
+
+/// How many `Unsupported` nodes of each kind the tree holds.
+pub fn unsupported_counts(unit: &TranslationUnit) -> HashMap<String, usize> {
+    let mut counts = HashMap::new();
+    for found in collect_unsupported(unit) {
+        *counts.entry(found.kind).or_insert(0) += 1;
+    }
+    counts
+}
 
 /// The `(name, C source)` pairs of `tests/golden/cases.txt`.
 pub fn golden_cases() -> Vec<(String, String)> {
