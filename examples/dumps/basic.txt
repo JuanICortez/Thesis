@@ -1,0 +1,38 @@
+
+
+id0($f4):
+>> Var($f4)
+ - Var($f4)
+
+id1($f5, $f6):
+>> Add(id0[$f4 -> $f5], id0[$f4 -> $f6])
+ - Add(id0[$f4 -> $f5], id0[$f4 -> $f6])
+
+id2($f7, $f8, $f9):
+>> Assign(id0[$f4 -> $f9], id1[$f5 -> $f7, $f6 -> $f8])
+ - Assign(id0[$f4 -> $f9], id1[$f5 -> $f7, $f6 -> $f8])
+
+id3($f10, $f11):
+>> Mul(id0[$f4 -> $f10], id0[$f4 -> $f11])
+ - Mul(id0[$f4 -> $f10], id0[$f4 -> $f11])
+
+id4($f12, $f13, $f14):
+>> Assign(id0[$f4 -> $f14], id3[$f10 -> $f12, $f11 -> $f13])
+ - Assign(id0[$f4 -> $f14], id3[$f10 -> $f12, $f11 -> $f13])
+
+id5($f15, $f16):
+>> Return(id1[$f5 -> $f16, $f6 -> $f15])
+ - Return(id1[$f5 -> $f16, $f6 -> $f15])
+
+id6():
+>> Body(MultiBind { slots: [$f17, $f18, $f19, $f20], elem: PartialOrder { elements: [id2[$f7 -> $f17, $f8 -> $f18, $f9 -> $f19], id4[$f12 -> $f17, $f13 -> $f18, $f14 -> $f20], id5[$f15 -> $f19, $f16 -> $f20]], order: [LineOrder { before: 0, after: 2 }, LineOrder { before: 1, after: 2 }] } })
+ - Body(MultiBind { slots: [$0, $1, $2, $3], elem: PartialOrder { elements: [id2[$f7 -> $0, $f8 -> $1, $f9 -> $2], id4[$f12 -> $0, $f13 -> $1, $f14 -> $3], id5[$f15 -> $2, $f16 -> $3]], order: [LineOrder { before: 0, after: 2 }, LineOrder { before: 1, after: 2 }] } })
+
+id7():
+>> Fn("sum", id6[])
+ - Fn("sum", id6[])
+
+id8():
+>> Unit(PartialOrder { elements: [id7[]], order: [] })
+ - Unit(PartialOrder { elements: [id7[]], order: [] })
+

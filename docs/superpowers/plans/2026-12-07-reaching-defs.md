@@ -6,7 +6,7 @@
 
 **Architecture:** A per-statement `Summary` (reads, writes, effect) replaces the write-set walk. One forward sweep per body keeps `last_def`, `readers` and `last_effect` maps and emits edges. Compounds are atomic in the outer order; each `If` branch and loop body is swept on its own. Plain CAst analysis, no e-graph.
 
-**Tech Stack:** Rust, crate `csearch-core`. Tests lower C source with `crate::lower::build_translation_unit`.
+**Tech Stack:** Rust, crate `csearch-core`. Tests lower C source with `crate::translate::build_translation_unit`.
 
 **Spec:** `crates/csearch-core/CST_TO_CAST_PLAN.md`, section "Reaching-defs: the dependency relation" (approved 2026-12-07).
 
@@ -32,8 +32,8 @@
 ### Task 1: Per-statement summary
 
 **Files:**
-- Create: `crates/csearch-core/src/abt/summary.rs` (by `git mv` from `write_set.rs`, then rewrite)
-- Modify: `crates/csearch-core/src/abt/mod.rs` (replace `pub mod write_set;` with `pub mod summary;`)
+- Create: `crates/csearch-core/src/subset/summary.rs` (by `git mv` from `write_set.rs`, then rewrite)
+- Modify: `crates/csearch-core/src/subset/mod.rs` (replace `pub mod write_set;` with `pub mod summary;`)
 
 **Interfaces:**
 - Consumes: `crate::cast::{Compound, Statement, StmtKind, Expression, ExprKind, Identifier}`.
@@ -51,7 +51,7 @@ Rules the summary must follow:
 
 - [ ] **Step 1: Move the file and port its tests**
 
-Run: `git mv crates/csearch-core/src/abt/write_set.rs crates/csearch-core/src/abt/summary.rs`. In `abt/mod.rs` change the module name to `summary`. Keep every existing test, with `statement_set` returning a `Summary`: `named(&set)` becomes the names of `summary.writes`, `set.has_effects()` becomes `summary.effect`, `set.is_unbounded()` becomes `summary.writes.is_unbounded()`. Replace `a_compound_with_no_assignment_writes_nothing` with `a_compound_with_no_assignment_writes_nothing_but_a_return_is_an_effect` asserting `writes.is_empty()` and `effect`.
+Run: `git mv crates/csearch-core/src/subset/write_set.rs crates/csearch-core/src/subset/summary.rs`. In `subset/mod.rs` change the module name to `summary`. Keep every existing test, with `statement_set` returning a `Summary`: `named(&set)` becomes the names of `summary.writes`, `set.has_effects()` becomes `summary.effect`, `set.is_unbounded()` becomes `summary.writes.is_unbounded()`. Replace `a_compound_with_no_assignment_writes_nothing` with `a_compound_with_no_assignment_writes_nothing_but_a_return_is_an_effect` asserting `writes.is_empty()` and `effect`.
 
 - [ ] **Step 2: Write the new failing tests**
 
@@ -67,7 +67,7 @@ Add, in `summary.rs`'s test module (helper names as in the existing tests):
 
 - [ ] **Step 3: Run the tests to verify the new ones fail**
 
-Run: `cargo test -p csearch-core abt::summary`
+Run: `cargo test -p csearch-core subset::summary`
 Expected: build errors or FAIL until the types exist.
 
 - [ ] **Step 4: Implement `NameSet`, `Summary`, `of_statement`, `of_compound`**
@@ -82,7 +82,7 @@ Expected: all pass (the previous 130 library tests, with the ported and new `sum
 - [ ] **Step 6: Commit**
 
 ```bash
-git add crates/csearch-core/src/abt
+git add crates/csearch-core/src/subset
 git commit -m "Replaced the write-set walk with a read/write/effect summary"
 ```
 
@@ -91,8 +91,8 @@ git commit -m "Replaced the write-set walk with a read/write/effect summary"
 ### Task 2: The sweep over one body
 
 **Files:**
-- Create: `crates/csearch-core/src/abt/deps.rs`
-- Modify: `crates/csearch-core/src/abt/mod.rs` (add `pub mod deps;`)
+- Create: `crates/csearch-core/src/subset/deps.rs`
+- Modify: `crates/csearch-core/src/subset/mod.rs` (add `pub mod deps;`)
 
 **Interfaces:**
 - Consumes: `summary::{of_statement, Summary, NameSet}`.
@@ -124,7 +124,7 @@ In `deps.rs`'s test module, with a helper `edges(src: &str) -> Vec<(usize, usize
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `cargo test -p csearch-core abt::deps`
+Run: `cargo test -p csearch-core subset::deps`
 Expected: FAIL (no `order_of`).
 
 - [ ] **Step 3: Implement `Order` and `order_of`**
@@ -133,13 +133,13 @@ Use `HashMap<Identifier, usize>` for `last_def`, `HashMap<Identifier, Vec<usize>
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `cargo test -p csearch-core abt::deps`
+Run: `cargo test -p csearch-core subset::deps`
 Expected: PASS. Fix any expected edge list that disagrees with the spec's rules by re-deriving it from the sweep steps above, not by adjusting the code.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add crates/csearch-core/src/abt
+git add crates/csearch-core/src/subset
 git commit -m "Added the reaching-defs sweep over one body"
 ```
 
@@ -148,7 +148,7 @@ git commit -m "Added the reaching-defs sweep over one body"
 ### Task 3: Nesting and the public entry point
 
 **Files:**
-- Modify: `crates/csearch-core/src/abt/deps.rs`
+- Modify: `crates/csearch-core/src/subset/deps.rs`
 - Modify: `crates/csearch-core/CST_TO_CAST_PLAN.md` (status of "What the encoding needs" items 1–2)
 
 **Interfaces:**
@@ -169,7 +169,7 @@ Child bodies are swept with `declared` = the function's params, plus every name 
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `cargo test -p csearch-core abt::deps`
+Run: `cargo test -p csearch-core subset::deps`
 Expected: FAIL (no `Dependencies`).
 
 - [ ] **Step 3: Implement `Dependencies` and `dependencies_of`**
@@ -183,7 +183,7 @@ Expected: all pass.
 
 - [ ] **Step 5: Update the plan doc**
 
-In `CST_TO_CAST_PLAN.md`, mark items 1 and 2 of "What the encoding needs" as done 2026-12-07 with a one-line pointer to `abt/summary.rs` and `abt/deps.rs`, and note that item 3 (the closure) is next. Update the section header "approved" to "implemented 2026-12-07".
+In `CST_TO_CAST_PLAN.md`, mark items 1 and 2 of "What the encoding needs" as done 2026-12-07 with a one-line pointer to `subset/summary.rs` and `subset/deps.rs`, and note that item 3 (the closure) is next. Update the section header "approved" to "implemented 2026-12-07".
 
 - [ ] **Step 6: Commit**
 

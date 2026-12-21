@@ -1,0 +1,55 @@
+Things to add to csearch-core (unprioritized)
+
+Pattern syntax (nodes that exist but cannot be written in a pattern or rule)
+- Calls: (call f args...) fails to parse, so no search or rule on calls to a given function
+- Functions: (fn name body) fails to parse
+- Empty compound: the empty Body exists in the e-graph (empty_body) but (body) cannot be written, so no rule can produce or consume an empty else
+- Variables, strings and units: (var x), (str s), (unit ...) fail to parse
+- Probable single cause: the fork's FromSyntax cannot build nodes with a Symbol, Slot or MultiBind payload
+
+Language coverage (not in CSubset today)
+- Logical not (!), with lowering from C
+- Logical and/or (&&, ||) and the ternary operator
+- Unary minus and plus
+- Modulo (%) and the other arithmetic operators missing next to add/sub/mul/div
+- Bitwise operators and shifts (&, |, ^, ~, <<, >>)
+- Strings and other literals: chars, floats (see cast-open-decisions)
+- Pointers: address-of, dereference, pointer arithmetic
+- Arrays: indexing, array declarations
+- Structs, unions, member access (. and ->)
+- Casts: no CAst node (no types, so a cast would only wrap its operand); strip them in a stage-2 pass instead
+- sizeof: its argument is a type, so decide between unsupported and an opaque constant
+- Enums, typedefs, global variables and initializers
+- switch/case, goto and labels
+- Function pointers, variadic functions
+- Decision needed first: CAst does not model types, so pointers and arrays need a story for that
+
+Rewrite rules
+- A negation form for conditions, so one rule can flip any if (needs Not)
+- Comparison flips are written per operator pair in examples/if-flip-rules.json
+- A way to say "negate whatever the condition is"
+- Rules over whole functions or statement sequences (rules are expression-shaped today)
+- Sound equivalences for loops (while to if is only a test, not valid)
+- Conditions today: only const and nonzero, one variable each, one condition per rule. More wanted:
+  - pure(x): no assignment or call inside x (needs a new analysis field); makes x*0 -> 0 and a+a <-> a*2 sound
+  - free_of(x, v): v does not occur in x
+  - unchanged(v, s1, s2): v not assigned between two statements (reuses the reaching-defs plan)
+  - zero, positive, negative, equals(x, n), power_of_two, less_than(a, b) over known constants
+  - same(a, b) and distinct(a, b): same or different e-class (needs two-argument conditions)
+  - and / or / not over conditions
+  - is_literal(x), is_variable(x)
+
+Pattern side
+- Whole-function patterns (step 3C, needs the fork's partial-order support)
+- Wildcards (...) inside expressions, not only in statement lists
+- Ground versus schematic equivalence (open item from the roadmap)
+- Python front end for writing patterns (design waiting on director and placeholder choice)
+
+Robustness and scale
+- Stack overflow on deeply nested operands (known, accepted for now)
+- Load time grows roughly cubic in statements per function (known, accepted for now)
+- Skipped or unsupported constructs are only reported on stderr; a silent miss is hard to explain
+
+Open questions seen while testing
+- Does a bare if with no else match (if ?c ?t ?e) in every case, including else-if chains
+- Match spans after normalization point at the original for line, not the desugared while

@@ -5,7 +5,7 @@ Approved 2026-12-08 (Juan). Short design for a small change.
 ## Intent
 
 Stage-3 lowering turns one function into an `Fn` node over a `Body`
-(`abt/lower.rs`, `lower_function`). This adds the level above it: one node for a
+(`subset/lower/`, `lower_function`). This adds the level above it: one node for a
 whole translation unit, so a search can match across the functions of a file.
 
 ## Decisions (Juan's)
@@ -61,5 +61,5 @@ only for functions; an unsupported item has none.
 
 ## Left to the builder
 
-Where `lower_translation_unit` lives (`abt/lower.rs` or a sibling file), and the
+Where `lower_translation_unit` lives (`subset/lower/` or a sibling file), and the
 exact shape of the counts.
