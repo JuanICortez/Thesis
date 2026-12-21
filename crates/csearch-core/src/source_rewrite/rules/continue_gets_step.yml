@@ -14,12 +14,6 @@ rule:
             - kind: do_statement
         all:
           - has:
-              field: initializer
-              pattern: $_I
-          - has:
-              field: condition
-              pattern: $_C
-          - has:
               field: update
               pattern: $STEP
           - has:
@@ -28,11 +22,7 @@ rule:
     - not:
         follows:
           pattern: $STEP;
-constraints:
-  STEP:
-    not:
-      kind: comma_expression
-fix: $STEP; continue;
+fix: "$STEP; continue;"
 ---
 id: continue-gets-step-unbraced
 language: c
@@ -51,12 +41,6 @@ rule:
             - kind: do_statement
         all:
           - has:
-              field: initializer
-              pattern: $_I
-          - has:
-              field: condition
-              pattern: $_C
-          - has:
               field: update
               pattern: $STEP
           - has:
@@ -65,8 +49,4 @@ rule:
     - not:
         follows:
           pattern: $STEP;
-constraints:
-  STEP:
-    not:
-      kind: comma_expression
 fix: "{ $STEP; continue; }"

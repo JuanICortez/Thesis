@@ -2034,9 +2034,14 @@ TranslationUnit
       ├─ While
       │  ├─ Variable i
       │  └─ Body
+      │     ├─ Assign
+      │     │  ├─ Variable i
+      │     │  └─ Variable j
       │     └─ Assign
-      │        ├─ Variable i
-      │        └─ Unsupported expression UnaryOp
+      │        ├─ Variable j
+      │        └─ BinaryOp Add
+      │           ├─ Variable j
+      │           └─ Int 1
       └─ Return
          └─ Variable i
 

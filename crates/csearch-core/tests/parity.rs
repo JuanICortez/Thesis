@@ -9,19 +9,6 @@ use common::{cases, expected_sections};
 
 /// Cases the rules alone do not reproduce yet. Each must still differ, so the list cannot go stale.
 const KNOWN_GAPS: &[&str] = &[
-    "for_to_while-03",
-    "for_to_while-05",
-    "for_to_while-09",
-    "for_to_while-11",
-    "for_to_while-12",
-    "for_to_while-13",
-    "for_to_while-14",
-    "for_to_while-17",
-    "for_to_while-spike-11",
-    "for_to_while-spike-12",
-    "for_to_while-spike-13",
-    "for_to_while-spike-14",
-    "hoist_incdec-spike-16",
 ];
 
 fn rules_only(src: &str) -> String {

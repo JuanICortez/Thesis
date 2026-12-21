@@ -244,7 +244,6 @@ mod tests {
             "int f(int i, int j) { if (i) i = j++; return i; }",
             "int f(int i, int j) { while (i) i = ++j; return i; }",
             "int f(int *p, int i) { i = p[0]++; return i; }",
-            "int f(int i, int j) { for (; i; i = j++) { } return i; }",
         ] {
             assert_eq!(rewrite_source(src).text, src);
         }

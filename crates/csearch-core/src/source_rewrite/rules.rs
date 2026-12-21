@@ -4,6 +4,8 @@ use std::sync::OnceLock;
 use ast_grep_config::{from_yaml_string, GlobalRules, RuleConfig};
 use ast_grep_language::SupportLang;
 
+const BRACE_FOR_BODY: &str = include_str!("rules/brace_for_body.yml");
+const FOR_DEFAULTS: &str = include_str!("rules/for_defaults.yml");
 const CONTINUE_GETS_STEP: &str = include_str!("rules/continue_gets_step.yml");
 const DESUGAR_COMPOUND_ASSIGN: &str = include_str!("rules/desugar_compound_assign.yml");
 const FOR_TO_WHILE: &str = include_str!("rules/for_to_while.yml");
@@ -15,6 +17,7 @@ const HOIST_VALUE_INCDEC: &str = include_str!("rules/hoist_value_incdec.yml");
 /// Each phase runs to a fixed point before the next starts. A rule whose guard reads text that
 /// another rule rewrites belongs to an earlier phase than that rule.
 const PHASES: &[&[&str]] = &[
+    &[BRACE_FOR_BODY, FOR_DEFAULTS],
     &[CONTINUE_GETS_STEP],
     &[FOR_TO_WHILE, DO_WHILE_TO_WHILE, HOIST_VALUE_INCDEC],
     &[DESUGAR_COMPOUND_ASSIGN, DESUGAR_INCDEC, COMMA_STATEMENT],
