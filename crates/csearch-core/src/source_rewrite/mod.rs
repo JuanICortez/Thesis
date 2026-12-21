@@ -2,7 +2,6 @@
 
 mod expand;
 mod rules;
-mod span_map;
 
 #[cfg(test)]
 mod rule_tests;
@@ -12,7 +11,7 @@ use ast_grep_language::SupportLang;
 
 use expand::expand;
 use rules::CompiledRule;
-pub use span_map::{CopySegment, EditRecord, SpanMap};
+use crate::span::{CopySegment, EditRecord, SpanMap};
 
 const MAX_ROUNDS: usize = 128;
 

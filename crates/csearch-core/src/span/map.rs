@@ -1,5 +1,5 @@
 //! The edit log of a rewrite and the mapping of spans in the rewritten text back to the original.
-use crate::span::Span;
+use super::Span;
 
 /// A stretch of inserted text that is a verbatim copy of `old_start..` in the old text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -7,7 +7,7 @@ use super::PatternError;
 use crate::cast::{Function, Item, ItemKind, TranslationUnit};
 use crate::lang::CSubset;
 use crate::pipeline::prepare_mapped;
-use crate::source_rewrite::SpanMap;
+use crate::span::SpanMap;
 use crate::span::Span;
 use crate::subset::lower_function_named;
 

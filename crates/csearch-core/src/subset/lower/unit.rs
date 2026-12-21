@@ -30,7 +30,7 @@ pub struct LoweredUnit {
 
 impl LoweredUnit {
     /// Takes every span, the tree's and each skipped item's, back to the original source through `map`.
-    pub fn remap_spans(&mut self, map: &crate::source_rewrite::SpanMap) {
+    pub fn remap_spans(&mut self, map: &crate::span::SpanMap) {
         self.spans.remap(map);
         for skipped in &mut self.skipped {
             skipped.error.span = map.to_original(skipped.error.span);

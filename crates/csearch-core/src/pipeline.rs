@@ -1,7 +1,8 @@
 //! The front half of the pipeline as one call, so no entry point can skip a stage.
 use crate::cast::TranslationUnit;
 use crate::fold::fold_constants;
-use crate::source_rewrite::{rewrite_source, SpanMap};
+use crate::source_rewrite::rewrite_source;
+use crate::span::SpanMap;
 use crate::subset::{lower_translation_unit, LoweredUnit};
 use crate::translate::build_translation_unit;
 

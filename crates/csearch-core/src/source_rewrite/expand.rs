@@ -5,7 +5,7 @@ use ast_grep_language::SupportLang;
 
 use std::ops::Range;
 
-use super::CopySegment;
+use crate::span::CopySegment;
 
 type Env<'a> = MetaVarEnv<'a, StrDoc<SupportLang>>;
 
