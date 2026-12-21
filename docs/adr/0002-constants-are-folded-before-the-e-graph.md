@@ -36,13 +36,15 @@ evaluation, so that compiler techniques can be added stage by stage.
 - `1 + 1` in the source reaches the e-graph as `2`: a search for `(add ?a ?b)` no
   longer finds it, and a search for `2` finds it, with the span of the whole sum.
   This is the reverse of ADR 0001's default.
-- C pattern fragments (`compile_expr_pattern`, `compile_stmts_pattern`) go through the
-  same pipeline as the source, so a ground `1 + 1` in one becomes `2`. Schematic parts
-  (`x + 0`) still need rules.
-- S-expression patterns (the CLI, `search_expr`, `search_statements`) and rule sides are
-  **not** folded: `(add 1 1)` matches nothing, because the source holds `2`. Ground
-  arithmetic there must be written already folded. Folding ground sub-terms of
-  S-expressions would remove the trap; it is not done yet and is open.
+- Folding is part of compiling a pattern: C fragments (`compile_expr_pattern`,
+  `compile_stmts_pattern`, which the Python side uses) go through the same pipeline as
+  the source, so a ground `1 + 1` in one becomes `2`. Schematic parts (`x + 0`) still
+  need rules.
+- S-expression patterns used directly on the Rust side (the CLI, `search_expr`,
+  `search_statements`) and rewrite-rule sides are **not** folded: `(add 1 1)` matches
+  nothing, because the source holds `2`. They are for development, and rules are written
+  by people who know the e-graph's representation, so ground arithmetic there must be
+  written already folded. Decided by Juan, 2026-12-21.
 - Folding uses `i64`, ignoring C integer width and signedness: `0u - 1u` folds to `-1`
   and `1 << 31` is not wrapped to 32 bits. Source and C patterns fold the same way, so
   matching stays consistent.
