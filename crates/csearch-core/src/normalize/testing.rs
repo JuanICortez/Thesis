@@ -65,7 +65,8 @@ pub const CORPUS: &[&str] = &[
     "int f(void) { { int a = 1; g(a); } { int a = 2; g(a); } return 0; }",
     // fold_constants — partial folding, the declined cases, folding in a condition
     "int f(int a) { return a + (1 + 2) * 3; }",
-    "int f(int a) { return 1 / 0 + 9223372036854775807 + 1; }",
+    "int f(int a) { return 1 / 0; }",
+    "int f(int a) { return 9223372036854775807 + 1; }",
     "int f(int n) { while (n < 2 * 5) { g(1 + 2); n = n + 1; } return 0; }",
     // Top-level constructs stage 1 does not model.
     "typedef int myint; int g = 1; int f(void) { return 1; }",

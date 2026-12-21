@@ -36,6 +36,7 @@ def render(src, groups):
             last = src.count("\n", 0, max(end, start + 1) - 1) + 1
             touched.update(range(first, last + 1))
         out += "".join(f"{n:>{width}} | {lines[n - 1]}\n" for n in sorted(touched))
+        out += "\n"
     return out
 
 

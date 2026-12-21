@@ -102,4 +102,3 @@ fn a_constant_sum_is_found_by_its_value() {
     let out = cli(&["-e", SUM_AND_TWO, "(add ?a ?b)"]);
     assert!(!stdout(&out).contains("1 + 1"));
 }
-
