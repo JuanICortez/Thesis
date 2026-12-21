@@ -1,0 +1,43 @@
+id: desugar-incdec-post-inc
+language: c
+rule:
+  all:
+    - kind: expression_statement
+    - pattern: "$X++;"
+constraints:
+  X:
+    kind: identifier
+fix: "$X = $X + 1;"
+---
+id: desugar-incdec-post-dec
+language: c
+rule:
+  all:
+    - kind: expression_statement
+    - pattern: "$X--;"
+constraints:
+  X:
+    kind: identifier
+fix: "$X = $X - 1;"
+---
+id: desugar-incdec-pre-inc
+language: c
+rule:
+  all:
+    - kind: expression_statement
+    - pattern: "++$X;"
+constraints:
+  X:
+    kind: identifier
+fix: "$X = $X + 1;"
+---
+id: desugar-incdec-pre-dec
+language: c
+rule:
+  all:
+    - kind: expression_statement
+    - pattern: "--$X;"
+constraints:
+  X:
+    kind: identifier
+fix: "$X = $X - 1;"

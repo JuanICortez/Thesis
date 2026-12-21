@@ -1,0 +1,17 @@
+id: comma-statement
+language: c
+rule:
+  all:
+    - kind: expression_statement
+    - inside:
+        kind: compound_statement
+    - has:
+        kind: comma_expression
+        all:
+          - has:
+              field: left
+              pattern: $A
+          - has:
+              field: right
+              pattern: $B
+fix: "$A; $B;"

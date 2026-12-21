@@ -4,6 +4,9 @@ mod expand;
 mod rules;
 mod span_map;
 
+#[cfg(test)]
+mod rule_tests;
+
 use ast_grep_core::tree_sitter::LanguageExt;
 use ast_grep_language::SupportLang;
 
@@ -226,10 +229,10 @@ mod tests {
     #[test]
     fn the_four_value_increment_forms_are_hoisted() {
         for (src, expected) in [
-            ("int f(int i, int j) { i = j++; return i; }", "i = j; j++;"),
-            ("int f(int i, int j) { i = j--; return i; }", "i = j; j--;"),
-            ("int f(int i, int j) { i = ++j; return i; }", "j++; i = j;"),
-            ("int f(int i, int j) { i = --j; return i; }", "j--; i = j;"),
+            ("int f(int i, int j) { i = j++; return i; }", "i = j; j = j + 1;"),
+            ("int f(int i, int j) { i = j--; return i; }", "i = j; j = j - 1;"),
+            ("int f(int i, int j) { i = ++j; return i; }", "j = j + 1; i = j;"),
+            ("int f(int i, int j) { i = --j; return i; }", "j = j - 1; i = j;"),
         ] {
             assert!(rewrite_source(src).text.contains(expected), "{src}");
         }
@@ -242,7 +245,6 @@ mod tests {
             "int f(int i, int j) { while (i) i = ++j; return i; }",
             "int f(int *p, int i) { i = p[0]++; return i; }",
             "int f(int i, int j) { for (; i; i = j++) { } return i; }",
-            "int f(int i, int j) { j++; i = j + 1; return i; }",
         ] {
             assert_eq!(rewrite_source(src).text, src);
         }
@@ -262,9 +264,9 @@ mod tests {
     fn a_step_inserted_before_a_continue_maps_to_the_loop_header_step() {
         let src = "int f(int n) { for (int i = 0; i < n; i++) { if (i) continue; g(i); } return 0; }";
         let out = rewrite_source(src);
-        let start = out.text.find("{ i++; continue; }").unwrap() + 2;
-        let original = out.map.to_original(Span::new(start, start + 3));
-        assert_eq!(original.slice(src), "i++");
+        let start = out.text.find("{ i = i + 1; continue; }").unwrap() + 2;
+        let original = out.map.to_original(Span::new(start, start + 1));
+        assert_eq!(original.slice(src), "i");
         assert_eq!(original.start, src.find("i++").unwrap());
     }
 
@@ -272,10 +274,10 @@ mod tests {
     fn the_copied_operand_anchors_the_new_increment_to_the_original_one() {
         let src = "int f(int i, int j) { i = j++; return i; }";
         let out = rewrite_source(src);
-        let from = out.text.find("; ").unwrap();
-        let start = from + out.text[from..].find("j++;").unwrap();
-        let original = out.map.to_original(Span::new(start, start + 4));
-        // `j` is copied, `++;` is synthesized and snaps to the end of the edit.
-        assert_eq!(original.slice(src), "j++;");
+        let start = out.text.find("; j = j + 1;").unwrap() + 2;
+        let original = out.map.to_original(Span::new(start, start + 1));
+        // The new statement's `j` is a copy of the `j` in the original `j++`.
+        assert_eq!(original.slice(src), "j");
+        assert_eq!(original.start, src.find("j++").unwrap());
     }
 }

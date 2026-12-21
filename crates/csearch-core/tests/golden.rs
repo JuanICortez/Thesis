@@ -5,29 +5,9 @@
 use csearch_core::cast::dump;
 use csearch_core::pipeline::prepare;
 
-const CASES: &str = include_str!("golden/cases.txt");
-const EXPECTED: &str = include_str!("golden/expected.txt");
+mod common;
+use common::{cases, EXPECTED};
 
-const SAMPLES: &[(&str, &str)] = &[
-    ("basic.c", include_str!("../../../examples/c-samples/basic.c")),
-    ("if-samples.c", include_str!("../../../examples/c-samples/if-samples.c")),
-    ("rules-demo.c", include_str!("../../../examples/c-samples/rules-demo.c")),
-];
-
-/// Every `(name, source)`: the sections of `cases.txt` followed by the sample files.
-fn cases() -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
-    for line in CASES.lines() {
-        if let Some(name) = line.strip_prefix("//// ") {
-            out.push((name.to_string(), String::new()));
-        } else if let Some((_, source)) = out.last_mut() {
-            source.push_str(line);
-            source.push('\n');
-        }
-    }
-    out.extend(SAMPLES.iter().map(|(name, src)| (name.to_string(), src.to_string())));
-    out
-}
 
 /// Renders each case as a `=== name` header followed by the dump of its prepared unit.
 fn render(cases: &[(String, String)]) -> String {

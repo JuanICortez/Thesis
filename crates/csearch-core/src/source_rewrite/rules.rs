@@ -7,6 +7,8 @@ use ast_grep_language::SupportLang;
 const CONTINUE_GETS_STEP: &str = include_str!("rules/continue_gets_step.yml");
 const DESUGAR_COMPOUND_ASSIGN: &str = include_str!("rules/desugar_compound_assign.yml");
 const FOR_TO_WHILE: &str = include_str!("rules/for_to_while.yml");
+const DESUGAR_INCDEC: &str = include_str!("rules/desugar_incdec.yml");
+const COMMA_STATEMENT: &str = include_str!("rules/comma_statement.yml");
 const DO_WHILE_TO_WHILE: &str = include_str!("rules/do_while_to_while.yml");
 const HOIST_VALUE_INCDEC: &str = include_str!("rules/hoist_value_incdec.yml");
 
@@ -14,7 +16,8 @@ const HOIST_VALUE_INCDEC: &str = include_str!("rules/hoist_value_incdec.yml");
 /// another rule rewrites belongs to an earlier phase than that rule.
 const PHASES: &[&[&str]] = &[
     &[CONTINUE_GETS_STEP],
-    &[DESUGAR_COMPOUND_ASSIGN, FOR_TO_WHILE, DO_WHILE_TO_WHILE, HOIST_VALUE_INCDEC],
+    &[FOR_TO_WHILE, DO_WHILE_TO_WHILE, HOIST_VALUE_INCDEC],
+    &[DESUGAR_COMPOUND_ASSIGN, DESUGAR_INCDEC, COMMA_STATEMENT],
 ];
 
 /// A parsed rule and the text of its `fix` template.
