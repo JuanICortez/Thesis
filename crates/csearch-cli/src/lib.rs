@@ -2,11 +2,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use csearch_core::codebase::{CodeBase, SaturationLimits, StopReason};
-use csearch_core::fold::fold_constants;
-use csearch_core::normalize::normalize;
+use csearch_core::pipeline::lower_source;
 use csearch_core::span::Span;
-use csearch_core::subset::lower_translation_unit;
-use csearch_core::translate::build_translation_unit;
 
 fn get_text<'a>(src: &'a str) -> Vec<&'a str> {
     if src.is_empty() {
@@ -68,7 +65,7 @@ pub struct Outcome {
 
 /// Loads `src`, runs `query` against it, and renders the matching lines and the load report.
 pub fn run(src: &str, query: &Query, options: &Options) -> Result<Outcome, String> {
-    let unit = lower_translation_unit(&fold_constants(normalize(build_translation_unit(src))));
+    let unit = lower_source(src);
     let mut stderr: String = unit
         .skipped
         .iter()

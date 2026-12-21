@@ -10,6 +10,7 @@
 pub mod cast;
 pub mod fold;
 pub mod normalize;
+pub mod pipeline;
 pub mod subset;
 pub mod translate;
 
