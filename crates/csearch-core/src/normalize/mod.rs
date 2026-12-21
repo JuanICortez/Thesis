@@ -1,5 +1,7 @@
 //! Stage 2: CAst → CAst, meaning-preserving for search.
 //!
+//! Constant folding is not here: it runs after this stage, in [`crate::fold`].
+//!
 //! Stage 1 models C as it is written; stage 3 needs a small, regular subset.
 //! This is where the gap is closed, one pass at a time, so that each rewrite
 //! is separately testable and separately disableable.
