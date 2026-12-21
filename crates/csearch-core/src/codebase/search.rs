@@ -31,6 +31,7 @@ impl CodeBase {
     }
 
     /// Finds every e-class holding a node that matches the S-expression `pattern`.
+    /// The pattern is not folded: write ground arithmetic already folded (`2`, not `(add 1 1)`).
     pub fn search_expr(&self, pattern: &str) -> Result<Vec<Match>, SearchError> {
         self.ensure_usable()?;
         let pattern = parse_pattern(pattern)?;
