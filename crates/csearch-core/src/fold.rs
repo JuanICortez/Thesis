@@ -1,9 +1,9 @@
-//! Constant folding: CAst → CAst, run after [`crate::normalize`].
+//! Constant folding: CAst → CAst, run after the source rewrite and translation.
 //!
 //! Replaces an arithmetic expression over integer literals with the literal it
 //! evaluates to. Anything undefined or out of `i64` range is left as written.
 use crate::cast::{BinOp, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
-use crate::normalize::walk::for_each_statement_mut;
+use crate::cast::walk::for_each_statement_mut;
 
 /// Folds every constant `+ - * / % << >>` expression in `unit` into an `Int`.
 pub fn fold_constants(mut unit: TranslationUnit) -> TranslationUnit {
@@ -82,7 +82,7 @@ fn fold_expression(expression: &mut Expression) {
 mod tests {
     use super::*;
     use crate::cast::{dump, ExprKind, StmtKind};
-    use crate::normalize::testing::{lower, unsupported_counts, CORPUS};
+    use crate::testing::{lower, unsupported_counts, CORPUS};
     use crate::span::Span;
 
     fn function(body: &str) -> String {

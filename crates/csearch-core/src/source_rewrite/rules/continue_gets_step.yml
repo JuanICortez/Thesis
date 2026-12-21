@@ -1,0 +1,54 @@
+id: continue-gets-step-in-block
+language: c
+rule:
+  all:
+    - kind: continue_statement
+    - inside:
+        kind: compound_statement
+    - inside:
+        kind: for_statement
+        stopBy:
+          any:
+            - kind: for_statement
+            - kind: while_statement
+            - kind: do_statement
+        all:
+          - has:
+              field: update
+              pattern: $STEP
+          - has:
+              field: body
+              kind: compound_statement
+    - not:
+        follows:
+          kind: comment
+          regex: "csearch:step"
+fix: "$STEP; /*csearch:step*/ continue;"
+---
+id: continue-gets-step-unbraced
+language: c
+rule:
+  all:
+    - kind: continue_statement
+    - not:
+        inside:
+          kind: compound_statement
+    - inside:
+        kind: for_statement
+        stopBy:
+          any:
+            - kind: for_statement
+            - kind: while_statement
+            - kind: do_statement
+        all:
+          - has:
+              field: update
+              pattern: $STEP
+          - has:
+              field: body
+              kind: compound_statement
+    - not:
+        follows:
+          kind: comment
+          regex: "csearch:step"
+fix: "{ $STEP; /*csearch:step*/ continue; }"

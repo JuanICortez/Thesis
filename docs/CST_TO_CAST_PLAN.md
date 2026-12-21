@@ -125,6 +125,10 @@ kind is modelled when something concrete needs it.
 
 ## Stage 2 — `normalize/` (CAst → CAst)
 
+> **Retired 2026-12-21.** The passes below are now ast-grep rules that rewrite the C text before
+> translation (`crates/csearch-core/src/source_rewrite/`, ADR 0003). `hoist_declarations` and
+> `flatten_blocks` were dropped. This section stays as the record of why each rewrite is shaped as it is.
+
 **Contract:** meaning-preserving *for search* — it may approximate rare cases,
 since csearch is not a compiler — idempotent, never introduces `Unsupported`.
 Each pass is a standalone `fn(TranslationUnit) -> TranslationUnit` that can be

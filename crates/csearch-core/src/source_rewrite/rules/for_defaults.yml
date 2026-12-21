@@ -1,0 +1,134 @@
+id: for-default-cond-decl-step
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - has:
+        field: initializer
+        kind: declaration
+        pattern: $INIT
+    - not:
+        has:
+          field: condition
+          pattern: $_C
+    - has:
+        field: update
+        pattern: $STEP
+    - has:
+        field: body
+        pattern: $BODY
+fix: "for ($INIT 1; $STEP) $BODY"
+---
+id: for-default-cond-decl-nostep
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - has:
+        field: initializer
+        kind: declaration
+        pattern: $INIT
+    - not:
+        has:
+          field: condition
+          pattern: $_C
+    - not:
+        has:
+          field: update
+          pattern: $_U
+    - has:
+        field: body
+        pattern: $BODY
+fix: "for ($INIT 1;) $BODY"
+---
+id: for-default-cond-expr-step
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - has:
+        field: initializer
+        pattern: $INIT
+    - not:
+        has:
+          field: condition
+          pattern: $_C
+    - has:
+        field: update
+        pattern: $STEP
+    - has:
+        field: body
+        pattern: $BODY
+constraints:
+  INIT:
+    not:
+      kind: declaration
+fix: "for ($INIT; 1; $STEP) $BODY"
+---
+id: for-default-cond-expr-nostep
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - has:
+        field: initializer
+        pattern: $INIT
+    - not:
+        has:
+          field: condition
+          pattern: $_C
+    - not:
+        has:
+          field: update
+          pattern: $_U
+    - has:
+        field: body
+        pattern: $BODY
+constraints:
+  INIT:
+    not:
+      kind: declaration
+fix: "for ($INIT; 1;) $BODY"
+---
+id: for-default-cond-none-step
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - not:
+        has:
+          field: initializer
+          pattern: $_I
+    - not:
+        has:
+          field: condition
+          pattern: $_C
+    - has:
+        field: update
+        pattern: $STEP
+    - has:
+        field: body
+        pattern: $BODY
+fix: "for (; 1; $STEP) $BODY"
+---
+id: for-default-cond-none-nostep
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - not:
+        has:
+          field: initializer
+          pattern: $_I
+    - not:
+        has:
+          field: condition
+          pattern: $_C
+    - not:
+        has:
+          field: update
+          pattern: $_U
+    - has:
+        field: body
+        pattern: $BODY
+fix: "for (; 1;) $BODY"

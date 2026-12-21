@@ -1,0 +1,90 @@
+
+
+id0($f1):
+>> Var($f1)
+ - Var($f1)
+
+id1():
+>> Call("rand", [])
+ - Call("rand", [])
+
+id2($f2):
+>> Assign(id0[$f1 -> $f2], id1[])
+ - Assign(id0[$f1 -> $f2], id1[])
+
+id3():
+>> Num(50)
+ - Num(50)
+
+id4($f3):
+>> Lt(id0[$f1 -> $f3], id3[])
+ - And(id4[$f3 -> $f3], id4[$f3 -> $f3])
+ - Lt(id0[$f1 -> $f3], id3[])
+
+id6():
+>> Str("Outside\n")
+ - Str("Outside\n")
+
+id7():
+>> Call("printf", [id6[]])
+ - Call("printf", [id6[]])
+
+id8():
+>> Body(MultiBind { slots: [], elem: PartialOrder { elements: [id7[]], order: [] } })
+ - Body(MultiBind { slots: [], elem: PartialOrder { elements: [id7[]], order: [] } })
+
+id9($f5):
+>> Ge(id0[$f1 -> $f5], id3[])
+ - Ge(id0[$f1 -> $f5], id3[])
+ - Or(id9[$f5 -> $f5], id9[$f5 -> $f5])
+
+id11():
+>> Str("Inside\n")
+ - Str("Inside\n")
+
+id12():
+>> Call("printf", [id11[]])
+ - Call("printf", [id11[]])
+
+id13():
+>> Body(MultiBind { slots: [], elem: PartialOrder { elements: [id12[]], order: [] } })
+ - Body(MultiBind { slots: [], elem: PartialOrder { elements: [id12[]], order: [] } })
+
+id14():
+>> Body(MultiBind { slots: [], elem: PartialOrder { elements: [], order: [] } })
+ - Body(MultiBind { slots: [], elem: PartialOrder { elements: [], order: [] } })
+
+id15($f7):
+>> If(id10[$f6 -> $f7], id13[], id14[])
+ - If(id4[$f3 -> $f7], id14[], id13[])
+ - If(id9[$f5 -> $f7], id13[], id14[])
+
+id16($f8):
+>> Body(MultiBind { slots: [], elem: PartialOrder { elements: [id15[$f7 -> $f8]], order: [] } })
+ - Body(MultiBind { slots: [], elem: PartialOrder { elements: [id15[$f7 -> $f8]], order: [] } })
+
+id17($f9):
+>> If(id5[$f4 -> $f9], id8[], id16[$f8 -> $f9])
+ - If(id4[$f3 -> $f9], id8[], id16[$f8 -> $f9])
+ - If(id9[$f5 -> $f9], id16[$f8 -> $f9], id8[])
+
+id18():
+>> Num(0)
+ - Num(0)
+
+id19():
+>> Return(id18[])
+ - Return(id18[])
+
+id20():
+>> Body(MultiBind { slots: [$f10], elem: PartialOrder { elements: [id2[$f2 -> $f10], id17[$f9 -> $f10], id19[]], order: [LineOrder { before: 0, after: 1 }, LineOrder { before: 0, after: 2 }, LineOrder { before: 1, after: 2 }] } })
+ - Body(MultiBind { slots: [$0], elem: PartialOrder { elements: [id2[$f2 -> $0], id17[$f9 -> $0], id19[]], order: [LineOrder { before: 0, after: 1 }, LineOrder { before: 0, after: 2 }, LineOrder { before: 1, after: 2 }] } })
+
+id21():
+>> Fn("main", id20[])
+ - Fn("main", id20[])
+
+id22():
+>> Unit(PartialOrder { elements: [id21[]], order: [] })
+ - Unit(PartialOrder { elements: [id21[]], order: [] })
+

@@ -1,0 +1,8 @@
+- name: mul-two
+  lhs: "?a * 2"
+  rhs: "?a + ?a"
+
+- name: cancel
+  lhs: "(?a * ?b) / ?b"
+  rhs: "?a"
+  when: nonzero(b)

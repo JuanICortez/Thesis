@@ -1,0 +1,51 @@
+id: hoist-value-post-inc
+language: c
+rule:
+  all:
+    - kind: expression_statement
+    - pattern: "$L = $R++;"
+    - inside:
+        kind: compound_statement
+constraints:
+  R:
+    kind: identifier
+fix: "$L = $R; $R++;"
+---
+id: hoist-value-post-dec
+language: c
+rule:
+  all:
+    - kind: expression_statement
+    - pattern: "$L = $R--;"
+    - inside:
+        kind: compound_statement
+constraints:
+  R:
+    kind: identifier
+fix: "$L = $R; $R--;"
+---
+id: hoist-value-pre-inc
+language: c
+rule:
+  all:
+    - kind: expression_statement
+    - pattern: "$L = ++$R;"
+    - inside:
+        kind: compound_statement
+constraints:
+  R:
+    kind: identifier
+fix: "$R++; $L = $R;"
+---
+id: hoist-value-pre-dec
+language: c
+rule:
+  all:
+    - kind: expression_statement
+    - pattern: "$L = --$R;"
+    - inside:
+        kind: compound_statement
+constraints:
+  R:
+    kind: identifier
+fix: "$R--; $L = $R;"

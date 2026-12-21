@@ -4,7 +4,7 @@
 
 **Goal:** Lower a whole `TranslationUnit` into one `Unit` node over its lowered `Fn` nodes, skipping and reporting what does not lower.
 
-**Architecture:** Add `Unit(PartialOrder)` to `CSubset`. A new `abt/unit.rs` lowers each function with `lower_function`, keeps the ones that succeed as the elements of a `PartialOrder` with no edges, and records the rest as `Skipped`.
+**Architecture:** Add `Unit(PartialOrder)` to `CSubset`. A new `subset/lower/unit.rs` lowers each function with `lower_function`, keeps the ones that succeed as the elements of a `PartialOrder` with no edges, and records the rest as `Skipped`.
 
 **Tech Stack:** Rust, crate `csearch-core`, the vendored fork `crates/slotted-egraphs` (`RecExpr`, `PartialOrder`, `define_language!`).
 
@@ -62,13 +62,13 @@ git commit -m "Added a Unit node for a translation unit's functions"
 ### Task 2: `lower_translation_unit`
 
 **Files:**
-- Create: `crates/csearch-core/src/abt/unit.rs`
-- Modify: `crates/csearch-core/src/abt/mod.rs` (`pub mod unit;` and `pub use unit::{lower_translation_unit, LoweredUnit, Skipped};`)
-- Modify: `crates/csearch-core/src/abt/lower.rs` (make `placeholder` `pub(super)`)
+- Create: `crates/csearch-core/src/subset/lower/unit.rs`
+- Modify: `crates/csearch-core/src/subset/mod.rs` (`pub mod unit;` and `pub use unit::{lower_translation_unit, LoweredUnit, Skipped};`)
+- Modify: `crates/csearch-core/src/subset/lower/` (make `placeholder` `pub(super)`)
 - Modify: `crates/csearch-core/CST_TO_CAST_PLAN.md`
 
 **Interfaces:**
-- Consumes: Task 1's `Unit`; `lower_function`, `UnsupportedError`, `Lowered`, `assemble`, `placeholder` from `abt/lower.rs`; `cast::{TranslationUnit, ItemKind, Identifier}`; `span::{Span, SpanTree}`.
+- Consumes: Task 1's `Unit`; `lower_function`, `UnsupportedError`, `Lowered`, `assemble`, `placeholder` from `subset/lower/`; `cast::{TranslationUnit, ItemKind, Identifier}`; `span::{Span, SpanTree}`.
 - Produces:
   - `pub struct Skipped { pub name: Option<Identifier>, pub error: UnsupportedError }`, deriving `Debug, Clone, PartialEq, Eq`.
   - `pub struct LoweredUnit { pub expr: RecExpr<CSubset>, pub spans: SpanTree, pub skipped: Vec<Skipped>, pub lowered: usize, pub seen: usize }`.
@@ -88,13 +88,13 @@ Behavior: items are visited in source order. `ItemKind::Function` counts toward 
   - `functions_with_equal_bodies_share_a_body_class` (Review Focus): `int f(int a) { return a + 1; } int g(int b) { return b + 1; }` added to one e-graph; the two `Fn` bodies are `eg.eq`, the two `Fn` nodes are not.
   - `the_span_tree_mirrors_the_unit`: at every node the `SpanTree` and `RecExpr` child counts agree, the root span is the unit's, and each child's span is its function's.
 
-- [ ] **Step 2: Run** `cargo test -p csearch-core abt::unit`. Expected: compile errors (nothing defined).
+- [ ] **Step 2: Run** `cargo test -p csearch-core subset::lower::unit`. Expected: compile errors (nothing defined).
 
-- [ ] **Step 3: Implement `lower_translation_unit(unit: &TranslationUnit) -> LoweredUnit` in `abt/unit.rs`**, with the types above. Build the root with `assemble(CSubset::Unit(PartialOrder::new(vec![placeholder(); n], Vec::new())), unit.span, lowered_functions)`.
+- [ ] **Step 3: Implement `lower_translation_unit(unit: &TranslationUnit) -> LoweredUnit` in `subset/lower/unit.rs`**, with the types above. Build the root with `assemble(CSubset::Unit(PartialOrder::new(vec![placeholder(); n], Vec::new())), unit.span, lowered_functions)`.
 
 - [ ] **Step 4: Run** `cargo test -p csearch-core`. Expected: all pass.
 
-- [ ] **Step 5: Update the plan doc.** In `CST_TO_CAST_PLAN.md`, under "CSubset growth", replace "Not yet built: the translation-unit-level `PartialOrder`" with a pointer to `abt/unit.rs`, and note that `seen` excludes unnameable function definitions, which stage 1 reports as `Unsupported` items, so the "N% lowered" figure slightly overstates.
+- [ ] **Step 5: Update the plan doc.** In `CST_TO_CAST_PLAN.md`, under "CSubset growth", replace "Not yet built: the translation-unit-level `PartialOrder`" with a pointer to `subset/lower/unit.rs`, and note that `seen` excludes unnameable function definitions, which stage 1 reports as `Unsupported` items, so the "N% lowered" figure slightly overstates.
 
 - [ ] **Step 6: Commit**
 

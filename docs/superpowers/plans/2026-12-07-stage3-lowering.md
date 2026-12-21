@@ -85,8 +85,8 @@ git commit -m "Grew CSubset with statement, compound, call and comparison nodes"
 ### Task 2: Names, errors and expression lowering
 
 **Files:**
-- Create: `crates/csearch-core/src/abt/lower.rs`
-- Modify: `crates/csearch-core/src/abt/mod.rs` (`pub mod lower;`)
+- Create: `crates/csearch-core/src/subset/lower/`
+- Modify: `crates/csearch-core/src/subset/mod.rs` (`pub mod lower;`)
 
 **Interfaces:**
 - Consumes: `CSubset` from Task 1; `cast::{Expression, ExprKind, BinOp, Identifier}`; `span::{Span, SpanTree}`.
@@ -100,7 +100,7 @@ Mapping: `Variable` → `Var(slot)`; `Int(n)` → `Num(n)`; `String(s)` → `Str
 
 - [ ] **Step 1: Write the failing tests**
 
-In `lower.rs`'s test module, with a helper `expression(src: &str) -> Expression` that lowers `int f(int x, int y) { return <src>; }` with `crate::lower::build_translation_unit` and returns the `Return`'s expression:
+In `lower.rs`'s test module, with a helper `expression(src: &str) -> Expression` that lowers `int f(int x, int y) { return <src>; }` with `crate::translate::build_translation_unit` and returns the `Return`'s expression:
 - `the_same_name_is_one_slot_and_different_names_differ`: lowering `x + x` gives two `Var` children with equal slots; `x + y` gives different ones.
 - `a_binary_op_has_its_operands_as_children`: `x + 1` is `Add` with children `[Var, Num(1)]`.
 - `every_operator_maps_to_its_node`: `x + y`, `-`, `*`, `/`, `==`, `<`, `>`, `<=`, `>=`, `!=` map to `Add Sub Mul Div Eq Lt Gt Le Ge Ne` (use `matches!`).
@@ -111,7 +111,7 @@ In `lower.rs`'s test module, with a helper `expression(src: &str) -> Expression`
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `cargo test -p csearch-core abt::lower`
+Run: `cargo test -p csearch-core subset::lower`
 Expected: compile errors (nothing defined).
 
 - [ ] **Step 3: Implement `UnsupportedError`, `Names`, `lower_expression`**
@@ -120,13 +120,13 @@ A node's `AppliedId` placeholders are `AppliedId::new(Id(0), SlotMap::new())`; b
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `cargo test -p csearch-core abt::lower`
+Run: `cargo test -p csearch-core subset::lower`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add crates/csearch-core/src/abt
+git add crates/csearch-core/src/subset
 git commit -m "Added expression lowering into CSubset"
 ```
 
@@ -135,11 +135,11 @@ git commit -m "Added expression lowering into CSubset"
 ### Task 3: Statements, bodies and `lower_function`
 
 **Files:**
-- Modify: `crates/csearch-core/src/abt/lower.rs`
-- Modify: `crates/csearch-core/src/abt/mod.rs` (`pub use lower::{lower_function, UnsupportedError};`)
+- Modify: `crates/csearch-core/src/subset/lower/`
+- Modify: `crates/csearch-core/src/subset/mod.rs` (`pub use lower::{lower_function, UnsupportedError};`)
 
 **Interfaces:**
-- Consumes: Task 2's items; `abt::deps::{dependencies_of, Dependencies}` (its `order.edges` and `children[i][k]`); `PartialOrder::new`; `cast::{Function, Compound, Statement, StmtKind}`.
+- Consumes: Task 2's items; `subset::deps::{dependencies_of, Dependencies}` (its `order.edges` and `children[i][k]`); `PartialOrder::new`; `cast::{Function, Compound, Statement, StmtKind}`.
 - Produces: `pub fn lower_function(function: &Function) -> Result<(RecExpr<CSubset>, SpanTree), UnsupportedError>`.
 
 Behavior:
@@ -168,7 +168,7 @@ With a helper `lowered(src: &str) -> Result<(RecExpr<CSubset>, SpanTree), Unsupp
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `cargo test -p csearch-core abt::lower`
+Run: `cargo test -p csearch-core subset::lower`
 Expected: compile errors (`lower_function` missing).
 
 - [ ] **Step 3: Implement `lower_function` and the statement and body lowering**
@@ -182,7 +182,7 @@ Expected: all pass.
 
 - [ ] **Step 5: Update the plan doc**
 
-In `CST_TO_CAST_PLAN.md`, mark "CSubset growth" and the lowering as implemented 2026-12-07 with a pointer to `lang.rs` and `abt/lower.rs`, and note that the translation-unit-level `PartialOrder` is next.
+In `CST_TO_CAST_PLAN.md`, mark "CSubset growth" and the lowering as implemented 2026-12-07 with a pointer to `lang.rs` and `subset/lower/`, and note that the translation-unit-level `PartialOrder` is next.
 
 - [ ] **Step 6: Commit**
 

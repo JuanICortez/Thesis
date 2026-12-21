@@ -2,18 +2,12 @@ use super::*;
 
 use crate::analysis::CAnalysis;
 use crate::lang::CSubset;
-use crate::translate::build_translation_unit;
-use crate::normalize::normalize;
 use crate::span::SpanTree;
 
 use slotted_egraphs::{EGraph, RecExpr, Symbol};
 
-fn normalized(src: &str) -> TranslationUnit {
-    normalize(build_translation_unit(src))
-}
-
 fn unit_of(src: &str) -> LoweredUnit {
-    lower_translation_unit(&normalized(src))
+    lower_translation_unit(&rewritten_unit(src))
 }
 
 fn function_names(lowered: &LoweredUnit) -> Vec<Symbol> {
@@ -59,7 +53,7 @@ fn every_function_that_lowers_is_an_element_in_source_order() {
 
 #[test]
 fn a_function_that_fails_is_skipped_and_reported() {
-    let unit = normalized("int f(int x) { return x; } int g(int y) { goto end; return y; }");
+    let unit = rewritten_unit("int f(int x) { return x; } int g(int y) { goto end; return y; }");
     let goto_span = unit.functions().nth(1).unwrap().body.statements[0].span;
     let lowered = lower_translation_unit(&unit);
 
@@ -143,7 +137,7 @@ fn an_unnameable_function_definition_counts_as_a_function_seen() {
 
 #[test]
 fn the_span_tree_mirrors_the_unit() {
-    let unit = normalized("int f(int x) { return x; } int g(void) { return 0; }");
+    let unit = rewritten_unit("int f(int x) { return x; } int g(void) { return 0; }");
     let lowered = lower_translation_unit(&unit);
     assert_same_shape(&lowered.expr, &lowered.spans);
     assert_eq!(lowered.spans.span, unit.span);

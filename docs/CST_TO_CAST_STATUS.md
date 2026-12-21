@@ -14,7 +14,7 @@ from the plan's inline "done" notes._
 | Area | State |
 |---|---|
 | Stage 1 `translate/` | Done for the modelled subset; widenings are on demand |
-| Stage 2 `normalize/` | Passes 1–6 below done; `flatten_blocks` blocked; `hoist_value_incdec` unwritten |
+| Stage 2 `normalize/` | **Retired 2026-12-21.** Replaced by `source_rewrite/` (built-in ast-grep rules on the C text, ADR 0003); `hoist_declarations` and `flatten_blocks` were dropped. The pass table below is history |
 | Stage 3 `subset/` | Done: reaching-defs, `CSubset` growth, function and translation-unit lowering |
 | Search | `CodeBase::load`, `search_expr`, `search_statements`, spans — merged to main |
 | CLI | `csearch-cli` built and committed (branch `search-cli`) |
@@ -112,7 +112,7 @@ Two more, both **silent mistranslations** rather than panics:
 
 ---
 
-## Stage 2 — pass status
+## Stage 2 — pass status (retired 2026-12-21; see ADR 0003)
 
 | # | Pass | State |
 |---|---|---|

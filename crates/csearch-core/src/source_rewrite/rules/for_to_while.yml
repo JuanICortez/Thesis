@@ -1,0 +1,185 @@
+id: for-to-while-decl-step
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - inside:
+        kind: compound_statement
+    - has:
+        field: initializer
+        kind: declaration
+        pattern: $INIT
+    - has:
+        field: condition
+        pattern: $COND
+    - has:
+        field: update
+        pattern: $STEP
+    - has:
+        field: body
+        kind: compound_statement
+        pattern: "{ $$$INNER }"
+    - not:
+        has:
+          all:
+            - kind: continue_statement
+            - not:
+                follows:
+                  kind: comment
+                  regex: "csearch:step"
+          stopBy:
+            any:
+              - kind: for_statement
+              - kind: while_statement
+              - kind: do_statement
+fix: "$INIT while ($COND) {$$$INNER $STEP; }"
+---
+id: for-to-while-decl-nostep
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - inside:
+        kind: compound_statement
+    - has:
+        field: initializer
+        kind: declaration
+        pattern: $INIT
+    - has:
+        field: condition
+        pattern: $COND
+    - not:
+        has:
+          field: update
+          pattern: $_U
+    - has:
+        field: body
+        kind: compound_statement
+        pattern: $BODY
+fix: "$INIT while ($COND) $BODY"
+---
+id: for-to-while-expr-step
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - inside:
+        kind: compound_statement
+    - has:
+        field: initializer
+        pattern: $INIT
+    - has:
+        field: condition
+        pattern: $COND
+    - has:
+        field: update
+        pattern: $STEP
+    - has:
+        field: body
+        kind: compound_statement
+        pattern: "{ $$$INNER }"
+    - not:
+        has:
+          all:
+            - kind: continue_statement
+            - not:
+                follows:
+                  kind: comment
+                  regex: "csearch:step"
+          stopBy:
+            any:
+              - kind: for_statement
+              - kind: while_statement
+              - kind: do_statement
+constraints:
+  INIT:
+    not:
+      kind: declaration
+fix: "$INIT; while ($COND) {$$$INNER $STEP; }"
+---
+id: for-to-while-expr-nostep
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - inside:
+        kind: compound_statement
+    - has:
+        field: initializer
+        pattern: $INIT
+    - has:
+        field: condition
+        pattern: $COND
+    - not:
+        has:
+          field: update
+          pattern: $_U
+    - has:
+        field: body
+        kind: compound_statement
+        pattern: $BODY
+constraints:
+  INIT:
+    not:
+      kind: declaration
+fix: "$INIT; while ($COND) $BODY"
+---
+id: for-to-while-none-step
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - inside:
+        kind: compound_statement
+    - not:
+        has:
+          field: initializer
+          pattern: $_I
+    - has:
+        field: condition
+        pattern: $COND
+    - has:
+        field: update
+        pattern: $STEP
+    - has:
+        field: body
+        kind: compound_statement
+        pattern: "{ $$$INNER }"
+    - not:
+        has:
+          all:
+            - kind: continue_statement
+            - not:
+                follows:
+                  kind: comment
+                  regex: "csearch:step"
+          stopBy:
+            any:
+              - kind: for_statement
+              - kind: while_statement
+              - kind: do_statement
+fix: "while ($COND) {$$$INNER $STEP; }"
+---
+id: for-to-while-none-nostep
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - inside:
+        kind: compound_statement
+    - not:
+        has:
+          field: initializer
+          pattern: $_I
+    - has:
+        field: condition
+        pattern: $COND
+    - not:
+        has:
+          field: update
+          pattern: $_U
+    - has:
+        field: body
+        kind: compound_statement
+        pattern: $BODY
+fix: "while ($COND) $BODY"

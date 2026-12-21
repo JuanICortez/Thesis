@@ -3,8 +3,9 @@
 //! This module is the tree and the two ways to render it ([`print`], [`dump`]);
 //! nothing here rewrites. The stages that do live beside it, one module per
 //! stage: [`crate::translate`] builds these types from treecparser's AST,
-//! [`crate::normalize`] rewrites them, [`crate::fold`] folds their constant
-//! arithmetic, and [`crate::subset`] lowers them into the e-graph language.
+//! [`crate::fold`] folds their constant arithmetic, and [`crate::subset`]
+//! lowers them into the e-graph language. [`crate::source_rewrite`] runs
+//! before all of them, on the C text.
 //!
 //! Every node is a struct carrying a `kind` and a `Span`, so pattern matching
 //! never has to bind or ignore the span. `Identifier` is the exception: it is
@@ -13,6 +14,7 @@
 
 pub mod dump;
 pub mod print;
+pub(crate) mod walk;
 
 pub use dump::{dump, dump_with_spans};
 pub use print::print;
@@ -102,9 +104,9 @@ pub enum StmtKind {
 
     /// `a += b`, kept as written.
     ///
-    /// Stage 1 models rather than desugars, so the operator survives to stage 2
-    /// and [`crate::normalize`]'s `desugar_compound_assign` rewrites this into
-    /// `a = a + b`. Doing that rewrite here would put it in the stage that
+    /// Stage 1 models rather than desugars. The source rewrite expands `a += b`
+    /// into `a = a + b` before translation, so this node reaches stage 3 only
+    /// when no rule applied. Doing that rewrite here would put it in the stage that
     /// promises not to rewrite, and it would do it unconditionally: desugaring
     /// duplicates `lhs`, which is only sound when evaluating it twice is the
     /// same as evaluating it once. `arr[i++] += 1` is the case that is not.
@@ -179,8 +181,8 @@ pub enum StmtKind {
     ///
     /// Not a [`StmtKind::While`] with the fields reordered: the body runs once
     /// before the first test, so lowering it to a `While` would drop that
-    /// iteration. Stage 1 keeps it as written; whether stage 2 rewrites it into
-    /// a `While`, and how, is a decision for that pass — the obvious rewrite
+    /// iteration. Stage 1 keeps it as written; the source rewrite turns it into
+    /// a `While`, and how is that stage's decision — the obvious rewrite
     /// `B; while (c) { B }` duplicates the body, and with it any declaration the
     /// body holds. The body is a [`Compound`] for the same reason a `while` body
     /// is.
@@ -202,13 +204,13 @@ pub enum StmtKind {
     /// `step` is an omitted one.
     ///
     /// **`condition` is `None` for `for (;;)`, and that means *true*,** not
-    /// false. [`crate::normalize::for_to_while`] has to turn it into a literal
+    /// false. The source rewrite's `for` rules turn it into a literal
     /// `1`; a rewrite that simply carried the `None` over would invert the loop.
     ///
     /// A declaration in `init` is scoped to the loop in C, but the CAst has no
-    /// scopes and stage 2 rewrites this into `init; while ..` in the enclosing
-    /// block, so `for (int i..)` followed by a second `int i` redeclares it.
-    /// Stage 1 records the declaration; the pass owns the problem.
+    /// scopes and the source rewrite turns this into `init; while ..` in the
+    /// enclosing block, so `for (int i..)` followed by a second `int i`
+    /// redeclares it. Stage 1 records the declaration; the rewrite owns the problem.
     ///
     /// A [`StmtKind::Continue`] in the body jumps to `step`, not past it, which
     /// is what makes the naive `init; while (c) { body; step }` rewrite wrong
