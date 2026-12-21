@@ -25,7 +25,8 @@ rule:
             - kind: continue_statement
             - not:
                 follows:
-                  pattern: $STEP;
+                  kind: comment
+                  regex: "csearch:step"
           stopBy:
             any:
               - kind: for_statement
@@ -83,7 +84,8 @@ rule:
             - kind: continue_statement
             - not:
                 follows:
-                  pattern: $STEP;
+                  kind: comment
+                  regex: "csearch:step"
           stopBy:
             any:
               - kind: for_statement
@@ -149,7 +151,8 @@ rule:
             - kind: continue_statement
             - not:
                 follows:
-                  pattern: $STEP;
+                  kind: comment
+                  regex: "csearch:step"
           stopBy:
             any:
               - kind: for_statement

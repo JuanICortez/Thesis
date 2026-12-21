@@ -21,8 +21,9 @@ rule:
               kind: compound_statement
     - not:
         follows:
-          pattern: $STEP;
-fix: "$STEP; continue;"
+          kind: comment
+          regex: "csearch:step"
+fix: "$STEP; /*csearch:step*/ continue;"
 ---
 id: continue-gets-step-unbraced
 language: c
@@ -48,5 +49,6 @@ rule:
               kind: compound_statement
     - not:
         follows:
-          pattern: $STEP;
-fix: "{ $STEP; continue; }"
+          kind: comment
+          regex: "csearch:step"
+fix: "{ $STEP; /*csearch:step*/ continue; }"

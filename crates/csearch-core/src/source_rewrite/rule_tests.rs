@@ -62,7 +62,7 @@ fn an_unbraced_for_body_is_braced_first() {
 #[test]
 fn a_continue_that_targets_the_loop_gets_the_step_in_every_branch() {
     let out = rewritten("int f(int n) { for (; n; n--) { if (n) { continue; } else { continue; } } return 0; }");
-    assert_eq!(out.matches("n = n - 1; continue;").count(), 2, "{out}");
+    assert_eq!(out.matches("n = n - 1; /*csearch:step*/ continue;").count(), 2, "{out}");
 }
 
 #[test]
@@ -74,5 +74,56 @@ fn a_continue_for_a_nested_loop_is_left_alone() {
 #[test]
 fn a_continue_in_a_switch_inside_a_for_gets_the_step() {
     let out = rewritten("int f(int n) { for (int i = 0; i < n; i++) { switch (i) { case 1: continue; } } return 0; }");
-    assert!(out.contains("{ i = i + 1; continue; }"), "{out}");
+    assert!(out.contains("{ i = i + 1; /*csearch:step*/ continue; }"), "{out}");
+}
+
+fn lowered_functions(src: &str) -> usize {
+    crate::pipeline::lower_source(src).lowered
+}
+
+#[test]
+fn a_trailing_comment_or_directive_in_a_for_body_keeps_the_step_and_the_brace() {
+    for src in [
+        "int f(int n){ for (int i=0;i<n;i++) {\n g(i); // trailing\n }\n return 0; }",
+        "int f(int n){ for (int i=0;i<n;i++) {\n g(i);\n // own line\n }\n return 0; }",
+        "int f(int n){ for (int i=0;i<n;i++) {\n g(i);\n#ifdef X\n h(i);\n#endif\n }\n return 0; }",
+    ] {
+        let out = rewritten(src);
+        assert!(out.lines().any(|l| l.trim_start().starts_with("i = i + 1;")), "{out}");
+        assert_eq!(out.matches('{').count(), out.matches('}').count(), "{out}");
+    }
+    let src = "int f(int n){ for (int i=0;i<n;i++) {\n g(i); // trailing\n }\n return 0; }";
+    assert_eq!(lowered_functions(src), 1);
+}
+
+#[test]
+fn a_for_under_an_unbraced_parent_is_still_rewritten() {
+    for src in [
+        "int f(int n){ if (n) for(int i=0;i<n;i++){g(i);} return 0; }",
+        "int f(int n){ if (n) { g(n); } else for(int i=0;i<n;i++){g(i);} return 0; }",
+        "int f(int n){ while (n) for(int i=0;i<n;i++){g(i);} return 0; }",
+        "int f(int n){ do for(;n;){ g(n); } while(n); return 0; }",
+    ] {
+        assert_eq!(lowered_functions(src), 1, "{src}\n  -> {}", rewritten(src));
+    }
+}
+
+#[test]
+fn a_users_own_step_before_a_continue_does_not_count_as_the_loop_step() {
+    for src in [
+        "int f(int n) { for (; n; n--) { n--; continue; } return 0; }",
+        "int f(int n) { for (; n; n--) { n--; /*c*/ continue; } return 0; }",
+    ] {
+        let out = rewritten(src);
+        // the user's decrement, the inserted step, and the step at the end of the body
+        assert_eq!(out.matches("n = n - 1;").count(), 3, "{out}");
+    }
+}
+
+#[test]
+fn a_long_comma_chain_reaches_a_fixed_point() {
+    let chain = vec!["a++"; 40].join(", ");
+    let src = format!("int f(int a) {{ {chain}; return a; }}");
+    assert!(rewrite_source(&src).reached_fixed_point);
+    assert_eq!(lowered_functions(&src), 1);
 }

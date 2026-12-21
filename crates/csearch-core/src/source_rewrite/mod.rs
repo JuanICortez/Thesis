@@ -14,7 +14,7 @@ use expand::expand;
 use rules::CompiledRule;
 pub use span_map::{CopySegment, EditRecord, SpanMap};
 
-const MAX_ROUNDS: usize = 16;
+const MAX_ROUNDS: usize = 128;
 
 /// The result of rewriting a source text.
 pub struct Rewritten {
@@ -251,7 +251,7 @@ mod tests {
     fn a_step_inserted_before_a_continue_maps_to_the_loop_header_step() {
         let src = "int f(int n) { for (int i = 0; i < n; i++) { if (i) continue; g(i); } return 0; }";
         let out = rewrite_source(src);
-        let start = out.text.find("{ i = i + 1; continue; }").unwrap() + 2;
+        let start = out.text.find("{ i = i + 1; /*csearch:step*/ continue; }").unwrap() + 2;
         let original = out.map.to_original(Span::new(start, start + 1));
         assert_eq!(original.slice(src), "i");
         assert_eq!(original.start, src.find("i++").unwrap());

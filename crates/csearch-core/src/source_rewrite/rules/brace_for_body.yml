@@ -19,3 +19,20 @@ rule:
         kind: for_statement
         field: body
 fix: "{ $S }"
+---
+id: brace-lone-for
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - pattern: $F
+    - not:
+        inside:
+          kind: compound_statement
+    - inside:
+        any:
+          - kind: if_statement
+          - kind: else_clause
+          - kind: while_statement
+          - kind: do_statement
+fix: "{ $F }"

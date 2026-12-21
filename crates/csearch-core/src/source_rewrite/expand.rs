@@ -29,8 +29,13 @@ pub(super) fn expand(
             continue;
         }
         let name = &rest[name_start..name_start + name_len];
+        let mut needs_newline = false;
         let range = if multi {
             let nodes = env.get_multiple_matches(name);
+            // A line comment or directive runs to the end of its line, so what follows needs a new one.
+            needs_newline = nodes.last().is_some_and(|n| {
+                n.text().starts_with("//") || n.kind().starts_with("preproc")
+            });
             nodes.first().zip(nodes.last()).map(|(a, b)| a.range().start..b.range().end)
         } else {
             env.get_match(name).map(|n| n.range())
@@ -39,6 +44,9 @@ pub(super) fn expand(
             let new_start = out.len();
             out.push_str(&text[range.clone()]);
             copies.push(CopySegment { new_start, new_end: out.len(), old_start: range.start });
+            if needs_newline {
+                out.push('\n');
+            }
         }
         rest = &rest[name_start + name_len..];
     }
