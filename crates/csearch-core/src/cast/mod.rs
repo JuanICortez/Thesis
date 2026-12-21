@@ -3,8 +3,8 @@
 //! This module is the tree and the two ways to render it ([`print`], [`dump`]);
 //! nothing here rewrites. The stages that do live beside it, one module per
 //! stage: [`crate::translate`] builds these types from treecparser's AST,
-//! [`crate::normalize`] rewrites them, and [`crate::subset`] lowers them into the
-//! e-graph language.
+//! [`crate::normalize`] rewrites them, [`crate::fold`] folds their constant
+//! arithmetic, and [`crate::subset`] lowers them into the e-graph language.
 //!
 //! Every node is a struct carrying a `kind` and a `Span`, so pattern matching
 //! never has to bind or ignore the span. `Identifier` is the exception: it is

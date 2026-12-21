@@ -71,7 +71,7 @@ pub const PASSES: &[(&str, Pass)] = &[
 
 /// Applies every pass in [`PASSES`], in order.
 ///
-/// Currently the identity, since no pass is implemented.
+/// `flatten_blocks` is still the identity; the other passes rewrite.
 pub fn normalize(unit: TranslationUnit) -> TranslationUnit {
     PASSES.iter().fold(unit, |unit, (_, pass)| pass(unit))
 }

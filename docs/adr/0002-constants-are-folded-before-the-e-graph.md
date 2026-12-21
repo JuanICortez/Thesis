@@ -43,6 +43,9 @@ evaluation, so that compiler techniques can be added stage by stage.
   **not** folded: `(add 1 1)` matches nothing, because the source holds `2`. Ground
   arithmetic there must be written already folded. Folding ground sub-terms of
   S-expressions would remove the trap; it is not done yet and is open.
+- Folding uses `i64`, ignoring C integer width and signedness: `0u - 1u` folds to `-1`
+  and `1 << 31` is not wrapped to 32 bits. Source and C patterns fold the same way, so
+  matching stays consistent.
 - A constant created by a user rule during saturation is not folded; accepted.
 - Removing the CLI flag and the Python option is a breaking change to both.
 - Spans stay precise: nothing is unioned with a folded value any more.

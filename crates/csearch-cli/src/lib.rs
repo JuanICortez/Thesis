@@ -52,7 +52,7 @@ pub enum Query {
     Stmts(Vec<String>),
 }
 
-/// Rule files, saturation limits and analysis settings for a search; no rule files means no saturation.
+/// Rule files, saturation limits and the e-graph dump path for a search; no rule files means no saturation.
 #[derive(Default)]
 pub struct Options {
     pub rule_files: Vec<PathBuf>,
