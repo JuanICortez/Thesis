@@ -6,7 +6,7 @@ use crate::cast::{Compound, Statement, StmtKind};
 
 /// Calls `f` on every statement in `compound`, at any depth, children first.
 /// This includes the statements in a `for`'s `init` and `step`.
-pub(super) fn for_each_statement_mut(compound: &mut Compound, f: &mut impl FnMut(&mut Statement)) {
+pub(crate) fn for_each_statement_mut(compound: &mut Compound, f: &mut impl FnMut(&mut Statement)) {
     let statements = std::mem::take(&mut compound.statements);
 
     for mut statement in statements {

@@ -3,11 +3,22 @@
 //! Lives here rather than in each pass's own test module so that a pass tests
 //! itself against the same inputs the contract properties use.
 
-use crate::cast::TranslationUnit;
+use std::collections::HashMap;
+
+use crate::cast::{collect_unsupported, TranslationUnit};
 use crate::translate::build_translation_unit;
 
 pub fn lower(src: &str) -> TranslationUnit {
     build_translation_unit(src)
+}
+
+/// How many `Unsupported` nodes of each kind the tree holds.
+pub(crate) fn unsupported_counts(unit: &TranslationUnit) -> HashMap<String, usize> {
+    let mut counts = HashMap::new();
+    for found in collect_unsupported(unit) {
+        *counts.entry(found.kind).or_insert(0) += 1;
+    }
+    counts
 }
 
 /// Input for the contract properties, with at least one case per planned pass.
@@ -52,6 +63,11 @@ pub const CORPUS: &[&str] = &[
     // flatten_blocks — the second case is the shadowing trap
     "int f(void) { { int a = 1; { return a; } } }",
     "int f(void) { { int a = 1; g(a); } { int a = 2; g(a); } return 0; }",
+    // fold_constants — partial folding, the declined cases, folding in a condition
+    "int f(int a) { return a + (1 + 2) * 3; }",
+    "int f(int a) { return 1 / 0; }",
+    "int f(int a) { return 9223372036854775807 + 1; }",
+    "int f(int n) { while (n < 2 * 5) { g(1 + 2); n = n + 1; } return 0; }",
     // Top-level constructs stage 1 does not model.
     "typedef int myint; int g = 1; int f(void) { return 1; }",
 ];

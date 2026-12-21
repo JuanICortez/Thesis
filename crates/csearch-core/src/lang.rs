@@ -55,8 +55,7 @@ pub(crate) fn splice_order(node: &CSubset) -> Option<&PartialOrder> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analysis::CAnalysis;
-    use slotted_egraphs::{EGraph, Id, MultiBind, PartialOrder, Pattern, RecExpr, SlotMap, Symbol};
+    use slotted_egraphs::{Id, MultiBind, PartialOrder, Pattern, RecExpr, SlotMap, Symbol};
 
     fn placeholder() -> AppliedId {
         AppliedId::new(Id(0), SlotMap::new())
@@ -190,13 +189,5 @@ mod tests {
     #[test]
     fn a_body_pattern_cannot_carry_edges() {
         assert!(Pattern::<CSubset>::parse("(body (break) (continue) 0 < 1)").is_err())
-    }
-
-    #[test]
-    fn const_folding_ignores_the_new_nodes() {
-        let mut eg = EGraph::<CSubset, CAnalysis>::new(CAnalysis::default());
-        let expr = RecExpr::<CSubset>::parse("(lt 1 2)").unwrap();
-        let id = eg.add_expr(expr);
-        assert_eq!(eg.analysis_data(id.id).0, None);
     }
 }

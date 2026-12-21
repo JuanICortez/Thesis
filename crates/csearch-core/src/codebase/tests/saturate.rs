@@ -204,33 +204,16 @@ fn a_rule_list_and_a_rule_file_give_the_same_graph() {
 #[test]
 fn an_unsound_rule_is_an_error_not_a_panic() {
     let mut cb = with_rules(
-        "int f() { return 1 + 2; }",
-        &[RuleSpec::new("bad", "(add ?a ?b)", "?a")],
+        "int f() { return 1; }",
+        &[RuleSpec::new("bad", "1", "2")],
     );
     let error = cb.saturate(&SaturationLimits::default()).unwrap_err();
     assert!(matches!(error, SaturateError::UnsoundRule(_)), "{error:?}");
-    assert!(matches!(
-        cb.search_expr("(add ?a ?b)"),
-        Err(SearchError::Unusable)
-    ));
+    assert!(matches!(cb.search_expr("1"), Err(SearchError::Unusable)));
     assert_eq!(
         cb.saturate(&SaturationLimits::default()).unwrap_err(),
         SaturateError::Unusable
     );
-}
-
-#[test]
-fn saturate_keeps_the_materialization_setting() {
-    let mut cb = code_base_with(
-        SUM_AND_TWO,
-        CAnalysis {
-            materialize_constants: true,
-        },
-    );
-    cb.saturate(&SaturationLimits::default()).unwrap();
-    let matches = cb.search_expr("(add ?a ?b)").unwrap();
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].spans.len(), 2, "{:?}", matches[0].spans);
 }
 
 #[test]
@@ -249,4 +232,18 @@ fn mod_idempotence_is_gated_on_a_nonzero_divisor() {
     three.saturate(&SaturationLimits::default()).unwrap();
     // fires: the rewritten form lands in the same class as the original
     assert_eq!(count(&three, "(mod ?p 3)"), 2);
+}
+
+#[test]
+fn a_divisor_written_as_arithmetic_is_nonzero_after_folding() {
+    let rule = conditional(
+        "mod-idem",
+        "(mod (mod ?a ?b) ?b)",
+        "(mod ?a ?b)",
+        "nonzero",
+        "b",
+    );
+    let mut cb = with_rules("int f(int x) { return (x % (3 - 1)) % (3 - 1); }", &[rule]);
+    cb.saturate(&SaturationLimits::default()).unwrap();
+    assert_eq!(count(&cb, "(mod ?p 2)"), 2);
 }

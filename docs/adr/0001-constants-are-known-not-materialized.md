@@ -1,6 +1,6 @@
 # 0001. Constants are always known, but not materialized in the e-graph by default
 
-- Status: accepted
+- Status: superseded by [0002](0002-constants-are-folded-before-the-e-graph.md)
 - Date: 2026-12-12
 - Roadmap item: 2 (analysis flag), see `docs/superpowers/specs/2026-12-10-roadmap-design.md`
 

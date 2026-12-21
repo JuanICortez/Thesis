@@ -50,19 +50,14 @@ pub struct CodeBase {
 }
 
 impl CodeBase {
-    /// Adds the unit's expression to a fresh e-graph, recording each node's span.
-    pub fn load(unit: LoweredUnit) -> CodeBase {
-        CodeBase::load_with(unit, CAnalysis::default())
-    }
-
     /// Returns a text listing of every e-class in the e-graph, for debugging.
     pub fn dump_egraph(&self) -> String {
         self.egraph.dump()
     }
 
-    /// Like `load`, with the given analysis settings.
-    pub fn load_with(unit: LoweredUnit, analysis: CAnalysis) -> CodeBase {
-        let mut egraph = EGraph::new(analysis);
+    /// Adds the unit's expression to a fresh e-graph, recording each node's span.
+    pub fn load(unit: LoweredUnit) -> CodeBase {
+        let mut egraph = EGraph::new(CAnalysis);
         add_with_spans(&mut egraph, unit.expr, &unit.spans);
         CodeBase {
             egraph,

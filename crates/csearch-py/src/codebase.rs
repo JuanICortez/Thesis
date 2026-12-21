@@ -1,7 +1,4 @@
-use csearch_core::analysis::CAnalysis;
-use csearch_core::normalize::normalize;
-use csearch_core::subset::lower_translation_unit;
-use csearch_core::translate::build_translation_unit;
+use csearch_core::pipeline::lower_source;
 use std::path::PathBuf;
 
 use pyo3::prelude::*;
@@ -23,11 +20,10 @@ pub struct PyCodeBase {
 impl PyCodeBase {
     /// Runs stages 1–3 on `src` and loads the result.
     #[staticmethod]
-    #[pyo3(signature = (src, materialize_constants = false))]
-    fn from_source(src: &str, materialize_constants: bool) -> PyCodeBase {
-        let unit = lower_translation_unit(&normalize(build_translation_unit(src)));
+    fn from_source(src: &str) -> PyCodeBase {
+        let unit = lower_source(src);
         PyCodeBase {
-            inner: csearch_core::codebase::CodeBase::load_with(unit, CAnalysis { materialize_constants }),
+            inner: csearch_core::codebase::CodeBase::load(unit),
             offsets: CharOffsets::new(src),
         }
     }

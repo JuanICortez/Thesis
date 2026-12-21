@@ -17,9 +17,9 @@ def test_an_expression_match_slices_back_to_its_text():
 
 
 def test_spans_are_character_offsets_on_non_ascii_source():
-    src = "int f() { /* é */ return 1 + 2; }"
+    src = "int f(int a) { /* é */ return a + 2; }"
     [match] = csearch.CodeBase.from_source(src).search_expr(ADD)
-    assert texts(src, match.spans) == ["1 + 2"]
+    assert texts(src, match.spans) == ["a + 2"]
 
 
 def test_an_empty_source_has_no_matches():
@@ -78,14 +78,14 @@ def test_a_malformed_statement_pattern_is_a_search_error():
 @pytest.mark.parametrize(
     "src",
     [
-        "int f() { /* \U0001F600 */ return 1 + 2; }",
-        "int f() {\r\n    return 1 + 2;\r\n}\r\n",
-        "\ufeffint f() { return 1 + 2; }",
+        "int f(int a) { /* \U0001F600 */ return a + 2; }",
+        "int f(int a) {\r\n    return a + 2;\r\n}\r\n",
+        "\ufeffint f(int a) { return a + 2; }",
     ],
 )
 def test_spans_slice_back_on_astral_characters_crlf_and_a_bom(src):
     [match] = csearch.CodeBase.from_source(src).search_expr(ADD)
-    assert texts(src, match.spans) == ["1 + 2"]
+    assert texts(src, match.spans) == ["a + 2"]
 
 
 def test_a_source_where_every_function_is_skipped_has_no_matches():

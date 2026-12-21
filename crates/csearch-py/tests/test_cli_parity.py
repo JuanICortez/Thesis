@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / "target" / "debug" / "csearch-cli"
 SAMPLE = "int f(int a, int b) {\n    int c;\n    c = a + b;\n    return c;\n}\n"
 MUL = "int f(int x) {\n    return x * 2;\n}\n"
-UNICODE = "int f() {\n    /* é */ return 1 + 2;\n}\n"
+UNICODE = "int f(int a) {\n    /* é */ return a + 2;\n}\n"
 MUL_TWO = {"name": "mul-two", "lhs": "(mul ?a 2)", "rhs": "(add ?a ?a)"}
 
 
@@ -36,6 +36,7 @@ def render(src, groups):
             last = src.count("\n", 0, max(end, start + 1) - 1) + 1
             touched.update(range(first, last + 1))
         out += "".join(f"{n:>{width}} | {lines[n - 1]}\n" for n in sorted(touched))
+        out += "\n"
     return out
 
 

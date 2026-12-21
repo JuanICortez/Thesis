@@ -6,10 +6,9 @@ use treecparser::{parse, Mode};
 use super::PatternError;
 use crate::cast::{Function, Item, ItemKind, TranslationUnit};
 use crate::lang::CSubset;
-use crate::normalize::normalize;
+use crate::pipeline::prepare;
 use crate::span::Span;
 use crate::subset::lower_function_named;
-use crate::translate::build_translation_unit;
 
 /// A fragment placed between a prefix and a suffix so the three together form one C function.
 struct Wrapped<'a> {
@@ -86,7 +85,7 @@ pub(super) fn lower_wrapped(
     let wrapped = Wrapped { prefix, fragment, suffix };
     let source = wrapped.source();
     check_syntax(&wrapped, &source)?;
-    let unit = normalize(build_translation_unit(&source));
+    let unit = prepare(&source);
     let function = single_function(&unit)?;
     let (lowered, binders) = lower_with_binders(&wrapped, function)?;
     Ok((body_elements(lowered)?, binders))

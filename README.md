@@ -20,7 +20,7 @@ csearch/                              ← repo root, Cargo workspace
 ## Pipeline
 
 ```
-C source ─TreeCParser→ treecparser AST ─translate→ CAst ─normalize→ CAst (simplified) ─subset→ RecExpr + SpanTree ─load→ e-graph ─search→ matches + spans
+C source ─TreeCParser→ treecparser AST ─translate→ CAst ─normalize→ CAst (simplified) ─fold→ CAst (constants folded) ─subset→ RecExpr + SpanTree ─load→ e-graph ─search→ matches + spans
 ```
 
 | Stage | Module (`csearch-core/src`) | Role |
@@ -28,6 +28,7 @@ C source ─TreeCParser→ treecparser AST ─translate→ CAst ─normalize→ 
 | Parse | `treecparser` (dependency) | C source → tree-sitter CST → `treecparser::ast::Kind` |
 | 1 | `translate/` | `Kind` → CAst. Translation only; unmodelled constructs become `Unsupported`, never dropped |
 | 2 | `normalize/` | CAst → CAst. Meaning-preserving (for search) rewrite passes, one per file, listed in `PASSES` |
+| 2b | `fold.rs` | CAst → CAst. Constant folding: `+ - * / % << >>` over integer literals become one literal (`1 + 1` is stored as `2`); anything undefined or overflowing is left as written. Runs after `normalize`; `pipeline.rs` chains the stages |
 | 3 | `subset/` | Normalized CAst → `RecExpr<CSubset>` and `SpanTree`. The only lossy stage: a function it cannot lower is skipped and reported |
 | Search | `codebase/` | `CodeBase::load` builds the e-graph with a span on every class; `search_expr` and `search_statements` match S-expression patterns and return the source spans |
 
@@ -126,6 +127,8 @@ cargo run -p csearch-cli -- --stmts file.c '...' '(assign ?x ?y)' '...'
 ```
 
 A pattern is matched on meaning, not text, and each match reports the source spans of the code it matched.
+
+**Constant folding.** The source is folded before it reaches the e-graph, so `c = 1 + 1;` is stored, and found, as `c = 2;`. A pattern written in C and compiled with `compile_expr_pattern` / `compile_stmts_pattern` (the Python path) is folded the same way, so it agrees with the source. S-expressions given straight to the CLI or `search_expr`, and the sides of rewrite rules, are *not* folded: write ground arithmetic in them already folded (`2`, not `(add 1 1)`). Rules are meant for people who know the e-graph's representation.
 
 ## Status
 

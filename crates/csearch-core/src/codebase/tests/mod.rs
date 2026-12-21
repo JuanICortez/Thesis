@@ -1,9 +1,6 @@
 use super::{CodeBase, SearchError};
-use crate::translate::build_translation_unit;
-use crate::analysis::CAnalysis;
-use crate::normalize::normalize;
+use crate::pipeline::lower_source;
 use crate::span::Span;
-use crate::subset::lower_translation_unit;
 
 mod loading;
 
@@ -25,19 +22,10 @@ const TWO: &str = "void f(int a, int c, int d) { c = a; d = c; }";
 const ASSIGN: &str = "(assign ?l ?r)";
 
 fn code_base(src: &str) -> CodeBase {
-    CodeBase::load(lower_translation_unit(&normalize(build_translation_unit(
-        src,
-    ))))
+    CodeBase::load(lower_source(src))
 }
 
 const SUM_AND_TWO: &str = "void f(int c, int d) { c = 1 + 1; d = 2; }";
-
-fn code_base_with(src: &str, analysis: CAnalysis) -> CodeBase {
-    CodeBase::load_with(
-        lower_translation_unit(&normalize(build_translation_unit(src))),
-        analysis,
-    )
-}
 
 fn span_of(src: &str, needle: &str) -> Span {
     let start = src.find(needle).unwrap();

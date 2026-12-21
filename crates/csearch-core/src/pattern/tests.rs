@@ -30,9 +30,9 @@ fn a_repeated_identifier_gives_the_same_slot_twice() {
 }
 
 #[test]
-fn a_ground_expression_stays_structural() {
+fn a_ground_expression_is_folded_like_the_source() {
     let sum = expr("1 + 1");
-    assert_eq!(sum.items, ["(add 1 1)"]);
+    assert_eq!(sum.items, ["2"]);
     assert!(sum.binders.is_empty());
 }
 
