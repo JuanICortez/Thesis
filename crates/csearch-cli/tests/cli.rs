@@ -102,3 +102,11 @@ fn a_constant_sum_is_found_by_its_value() {
     let out = cli(&["-e", SUM_AND_TWO, "(add ?a ?b)"]);
     assert!(!stdout(&out).contains("1 + 1"));
 }
+
+#[test]
+fn a_match_in_a_rewritten_loop_prints_the_original_line() {
+    let src = "int f(int n) {\n    g(n);\n    for (int i = 0; i < n; i++) {\n        g(i);\n    }\n    return 0;\n}\n";
+    let out = cli(&["-e", src, "(lt ?a ?b)"]);
+    assert!(out.status.success());
+    assert!(stdout(&out).contains("3 |     for (int i = 0; i < n; i++) {"), "{}", stdout(&out));
+}

@@ -22,6 +22,14 @@ pub struct SpanTree {
 }
 
 impl SpanTree {
+    /// Replaces every span in the tree with the span `map` takes it back to.
+    pub fn remap(&mut self, map: &crate::source_rewrite::SpanMap) {
+        self.span = map.to_original(self.span);
+        for child in &mut self.children {
+            child.remap(map);
+        }
+    }
+
     pub fn leaf(span: Span) -> Self {
         SpanTree {
             span,

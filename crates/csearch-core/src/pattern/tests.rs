@@ -140,3 +140,24 @@ fn an_unlowerable_statement_reports_offsets_inside_the_fragment() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_compound_assignment_pattern_equals_its_expansion() {
+    let by_name = |pattern: CompiledPattern| -> Vec<String> {
+        let binders = pattern.binders;
+        pattern
+            .items
+            .into_iter()
+            .map(|item| binders.iter().fold(item, |item, (slot, name)| item.replace(slot, name)))
+            .collect()
+    };
+    assert_eq!(by_name(stmts("a += 1;")), by_name(stmts("a = a + 1;")));
+}
+
+#[test]
+fn an_error_after_a_rewritten_statement_reports_fragment_offsets() {
+    match compile_stmts_pattern("a += 1; goto done;") {
+        Err(PatternError::Unlowerable(message)) => assert!(message.contains("8..18"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+}

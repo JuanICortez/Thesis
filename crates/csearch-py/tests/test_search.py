@@ -92,3 +92,9 @@ def test_a_source_where_every_function_is_skipped_has_no_matches():
     cb = csearch.CodeBase.from_source("int g() { goto end; end: return 1; }")
     assert cb.lowered == 0 and cb.seen == 1
     assert cb.search_expr(ADD) == [] and cb.search_statements(["..."]) == []
+
+
+def test_spans_in_a_rewritten_loop_are_original_character_offsets():
+    src = "int f(int n) { /* é */ for (int i = 0; i < n; i++) { g(i); } return 0; }"
+    [match] = csearch.CodeBase.from_source(src).search_expr("(lt ?a ?b)")
+    assert texts(src, match.spans) == ["i < n"]

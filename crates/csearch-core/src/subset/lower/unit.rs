@@ -28,6 +28,16 @@ pub struct LoweredUnit {
     pub seen: usize,
 }
 
+impl LoweredUnit {
+    /// Takes every span, the tree's and each skipped item's, back to the original source through `map`.
+    pub fn remap_spans(&mut self, map: &crate::source_rewrite::SpanMap) {
+        self.spans.remap(map);
+        for skipped in &mut self.skipped {
+            skipped.error.span = map.to_original(skipped.error.span);
+        }
+    }
+}
+
 /// Lowers every function of `unit` into one `Unit` node, skipping and reporting the rest.
 pub fn lower_translation_unit(unit: &TranslationUnit) -> LoweredUnit {
     let mut functions: Vec<Lowered> = Vec::new();

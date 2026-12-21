@@ -6,7 +6,8 @@ use treecparser::{parse, Mode};
 use super::PatternError;
 use crate::cast::{Function, Item, ItemKind, TranslationUnit};
 use crate::lang::CSubset;
-use crate::pipeline::prepare;
+use crate::pipeline::prepare_mapped;
+use crate::source_rewrite::SpanMap;
 use crate::span::Span;
 use crate::subset::lower_function_named;
 
@@ -53,9 +54,10 @@ fn single_function(unit: &TranslationUnit) -> Result<&Function, PatternError> {
 fn lower_with_binders(
     wrapped: &Wrapped,
     function: &Function,
+    map: &SpanMap,
 ) -> Result<(RecExpr<CSubset>, Vec<(String, String)>), PatternError> {
     let ((lowered, _spans), binders) = lower_function_named(function).map_err(|error| {
-        PatternError::Unlowerable(format!("unsupported {} at {}", error.kind, wrapped.within(error.span)))
+        PatternError::Unlowerable(format!("unsupported {} at {}", error.kind, wrapped.within(map.to_original(error.span))))
     })?;
     let binders = binders
         .into_iter()
@@ -85,8 +87,8 @@ pub(super) fn lower_wrapped(
     let wrapped = Wrapped { prefix, fragment, suffix };
     let source = wrapped.source();
     check_syntax(&wrapped, &source)?;
-    let unit = prepare(&source);
+    let (unit, map) = prepare_mapped(&source);
     let function = single_function(&unit)?;
-    let (lowered, binders) = lower_with_binders(&wrapped, function)?;
+    let (lowered, binders) = lower_with_binders(&wrapped, function, &map)?;
     Ok((body_elements(lowered)?, binders))
 }
