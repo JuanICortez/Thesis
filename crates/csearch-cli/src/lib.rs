@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use csearch_core::analysis::CAnalysis;
 use csearch_core::codebase::{CodeBase, SaturationLimits, StopReason};
 use csearch_core::fold::fold_constants;
 use csearch_core::normalize::normalize;
@@ -58,7 +57,6 @@ pub enum Query {
 pub struct Options {
     pub rule_files: Vec<PathBuf>,
     pub limits: SaturationLimits,
-    pub materialize_constants: bool,
     pub dump_egraph: Option<PathBuf>,
 }
 
@@ -76,8 +74,7 @@ pub fn run(src: &str, query: &Query, options: &Options) -> Result<Outcome, Strin
         .iter()
         .map(|s| format!("skipped {:?}: {:?}\n", s.name, s.error))
         .collect();
-    let analysis = CAnalysis { materialize_constants: options.materialize_constants };
-    let mut code_base = CodeBase::load_with(unit, analysis);
+    let mut code_base = CodeBase::load(unit);
 
     if !options.rule_files.is_empty() {
         for file in &options.rule_files {

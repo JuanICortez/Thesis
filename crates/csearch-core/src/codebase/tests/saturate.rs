@@ -233,3 +233,17 @@ fn mod_idempotence_is_gated_on_a_nonzero_divisor() {
     // fires: the rewritten form lands in the same class as the original
     assert_eq!(count(&three, "(mod ?p 3)"), 2);
 }
+
+#[test]
+fn a_divisor_written_as_arithmetic_is_nonzero_after_folding() {
+    let rule = conditional(
+        "mod-idem",
+        "(mod (mod ?a ?b) ?b)",
+        "(mod ?a ?b)",
+        "nonzero",
+        "b",
+    );
+    let mut cb = with_rules("int f(int x) { return (x % (3 - 1)) % (3 - 1); }", &[rule]);
+    cb.saturate(&SaturationLimits::default()).unwrap();
+    assert_eq!(count(&cb, "(mod ?p 2)"), 2);
+}

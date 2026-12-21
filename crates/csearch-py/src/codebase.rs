@@ -1,4 +1,3 @@
-use csearch_core::analysis::CAnalysis;
 use csearch_core::fold::fold_constants;
 use csearch_core::normalize::normalize;
 use csearch_core::subset::lower_translation_unit;
@@ -24,11 +23,10 @@ pub struct PyCodeBase {
 impl PyCodeBase {
     /// Runs stages 1–3 on `src` and loads the result.
     #[staticmethod]
-    #[pyo3(signature = (src, materialize_constants = false))]
-    fn from_source(src: &str, materialize_constants: bool) -> PyCodeBase {
+    fn from_source(src: &str) -> PyCodeBase {
         let unit = lower_translation_unit(&fold_constants(normalize(build_translation_unit(src))));
         PyCodeBase {
-            inner: csearch_core::codebase::CodeBase::load_with(unit, CAnalysis { materialize_constants }),
+            inner: csearch_core::codebase::CodeBase::load(unit),
             offsets: CharOffsets::new(src),
         }
     }
