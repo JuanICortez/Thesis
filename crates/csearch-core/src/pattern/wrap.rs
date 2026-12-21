@@ -6,6 +6,7 @@ use treecparser::{parse, Mode};
 use super::PatternError;
 use crate::cast::{Function, Item, ItemKind, TranslationUnit};
 use crate::lang::CSubset;
+use crate::fold::fold_constants;
 use crate::normalize::normalize;
 use crate::span::Span;
 use crate::subset::lower_function_named;
@@ -86,7 +87,7 @@ pub(super) fn lower_wrapped(
     let wrapped = Wrapped { prefix, fragment, suffix };
     let source = wrapped.source();
     check_syntax(&wrapped, &source)?;
-    let unit = normalize(build_translation_unit(&source));
+    let unit = fold_constants(normalize(build_translation_unit(&source)));
     let function = single_function(&unit)?;
     let (lowered, binders) = lower_with_binders(&wrapped, function)?;
     Ok((body_elements(lowered)?, binders))

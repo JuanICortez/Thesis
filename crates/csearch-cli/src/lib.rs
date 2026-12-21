@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use csearch_core::analysis::CAnalysis;
 use csearch_core::codebase::{CodeBase, SaturationLimits, StopReason};
+use csearch_core::fold::fold_constants;
 use csearch_core::normalize::normalize;
 use csearch_core::span::Span;
 use csearch_core::subset::lower_translation_unit;
@@ -69,7 +70,7 @@ pub struct Outcome {
 
 /// Loads `src`, runs `query` against it, and renders the matching lines and the load report.
 pub fn run(src: &str, query: &Query, options: &Options) -> Result<Outcome, String> {
-    let unit = lower_translation_unit(&normalize(build_translation_unit(src)));
+    let unit = lower_translation_unit(&fold_constants(normalize(build_translation_unit(src))));
     let mut stderr: String = unit
         .skipped
         .iter()
@@ -291,15 +292,10 @@ mod tests {
     const SUM_AND_TWO: &str = "void f(int c, int d) {\n    c = 1 + 1;\n    d = 2;\n}\n";
 
     #[test]
-    fn a_sum_and_its_value_print_separately_by_default() {
-        let out = run(SUM_AND_TWO, &expr("(add ?a ?b)"), &Options::default()).unwrap();
-        assert_eq!(out.stdout, "1 match\n2 |     c = 1 + 1;\n\n");
-    }
-
-    #[test]
-    fn materializing_constants_prints_the_value_with_the_sum() {
-        let options = Options { materialize_constants: true, ..Options::default() };
-        let out = run(SUM_AND_TWO, &expr("(add ?a ?b)"), &options).unwrap();
-        assert_eq!(out.stdout, "1 match\n2 |     c = 1 + 1;\n3 |     d = 2;\n\n");
+    fn a_constant_sum_is_found_by_its_value() {
+        let by_value = run(SUM_AND_TWO, &expr("2"), &Options::default()).unwrap();
+        assert_eq!(by_value.stdout, "1 match\n2 |     c = 1 + 1;\n3 |     d = 2;\n\n");
+        let by_shape = run(SUM_AND_TWO, &expr("(add ?a ?b)"), &Options::default()).unwrap();
+        assert!(!by_shape.stdout.contains("1 + 1"), "{}", by_shape.stdout);
     }
 }

@@ -91,11 +91,11 @@ def test_an_invalid_time_limit_is_a_value_error(seconds):
 
 
 def test_an_unsound_rule_makes_the_codebase_unusable():
-    cb = csearch.CodeBase.from_source("int f() { return 1 + 2; }")
-    cb.add_rules([{"name": "bad", "lhs": ADD, "rhs": "?a"}])
+    cb = csearch.CodeBase.from_source("int f() { return 1; }")
+    cb.add_rules([{"name": "bad", "lhs": "1", "rhs": "2"}])
     with pytest.raises(csearch.SaturateError):
         cb.saturate()
     with pytest.raises(csearch.SearchError):
-        cb.search_expr(ADD)
+        cb.search_expr("1")
     with pytest.raises(csearch.SaturateError):
         cb.saturate()

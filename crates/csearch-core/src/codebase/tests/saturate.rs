@@ -204,33 +204,16 @@ fn a_rule_list_and_a_rule_file_give_the_same_graph() {
 #[test]
 fn an_unsound_rule_is_an_error_not_a_panic() {
     let mut cb = with_rules(
-        "int f() { return 1 + 2; }",
-        &[RuleSpec::new("bad", "(add ?a ?b)", "?a")],
+        "int f() { return 1; }",
+        &[RuleSpec::new("bad", "1", "2")],
     );
     let error = cb.saturate(&SaturationLimits::default()).unwrap_err();
     assert!(matches!(error, SaturateError::UnsoundRule(_)), "{error:?}");
-    assert!(matches!(
-        cb.search_expr("(add ?a ?b)"),
-        Err(SearchError::Unusable)
-    ));
+    assert!(matches!(cb.search_expr("1"), Err(SearchError::Unusable)));
     assert_eq!(
         cb.saturate(&SaturationLimits::default()).unwrap_err(),
         SaturateError::Unusable
     );
-}
-
-#[test]
-fn saturate_keeps_the_materialization_setting() {
-    let mut cb = code_base_with(
-        SUM_AND_TWO,
-        CAnalysis {
-            materialize_constants: true,
-        },
-    );
-    cb.saturate(&SaturationLimits::default()).unwrap();
-    let matches = cb.search_expr("(add ?a ?b)").unwrap();
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].spans.len(), 2, "{:?}", matches[0].spans);
 }
 
 #[test]
