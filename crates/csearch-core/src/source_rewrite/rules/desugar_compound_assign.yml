@@ -1,0 +1,43 @@
+id: compound-assign-add
+language: c
+rule:
+  pattern:
+    context: $L += $R;
+    selector: assignment_expression
+constraints:
+  L:
+    kind: identifier
+fix: $L = $L + ($R)
+---
+id: compound-assign-sub
+language: c
+rule:
+  pattern:
+    context: $L -= $R;
+    selector: assignment_expression
+constraints:
+  L:
+    kind: identifier
+fix: $L = $L - ($R)
+---
+id: compound-assign-mul
+language: c
+rule:
+  pattern:
+    context: $L *= $R;
+    selector: assignment_expression
+constraints:
+  L:
+    kind: identifier
+fix: $L = $L * ($R)
+---
+id: compound-assign-div
+language: c
+rule:
+  pattern:
+    context: $L /= $R;
+    selector: assignment_expression
+constraints:
+  L:
+    kind: identifier
+fix: $L = $L / ($R)

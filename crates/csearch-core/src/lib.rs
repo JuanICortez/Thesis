@@ -11,6 +11,7 @@ pub mod cast;
 pub mod fold;
 pub mod normalize;
 pub mod pipeline;
+pub mod source_rewrite;
 pub mod subset;
 pub mod translate;
 
@@ -21,3 +22,6 @@ pub mod lang;
 pub mod pattern;
 pub mod rewrite;
 pub mod span;
+
+#[cfg(test)]
+mod testing;

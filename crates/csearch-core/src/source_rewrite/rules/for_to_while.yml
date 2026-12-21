@@ -1,0 +1,79 @@
+id: for-to-while-declaration-init
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - inside:
+        kind: compound_statement
+    - has:
+        field: initializer
+        kind: declaration
+        pattern: $INIT
+    - has:
+        field: condition
+        pattern: $COND
+    - has:
+        field: update
+        pattern: $STEP
+    - has:
+        field: body
+        kind: compound_statement
+        pattern: "{ $$$INNER }"
+    - not:
+        has:
+          all:
+            - kind: continue_statement
+            - not:
+                follows:
+                  pattern: $STEP;
+          stopBy:
+            any:
+              - kind: for_statement
+              - kind: while_statement
+              - kind: do_statement
+constraints:
+  STEP:
+    not:
+      kind: comma_expression
+fix: $INIT while ($COND) {$$$INNER $STEP; }
+---
+id: for-to-while-expression-init
+language: c
+rule:
+  all:
+    - kind: for_statement
+    - inside:
+        kind: compound_statement
+    - has:
+        field: initializer
+        pattern: $INIT
+    - has:
+        field: condition
+        pattern: $COND
+    - has:
+        field: update
+        pattern: $STEP
+    - has:
+        field: body
+        kind: compound_statement
+        pattern: "{ $$$INNER }"
+    - not:
+        has:
+          all:
+            - kind: continue_statement
+            - not:
+                follows:
+                  pattern: $STEP;
+          stopBy:
+            any:
+              - kind: for_statement
+              - kind: while_statement
+              - kind: do_statement
+constraints:
+  INIT:
+    not:
+      kind: declaration
+  STEP:
+    not:
+      kind: comma_expression
+fix: $INIT; while ($COND) {$$$INNER $STEP; }

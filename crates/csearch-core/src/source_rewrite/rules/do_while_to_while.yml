@@ -1,0 +1,12 @@
+id: do-while-to-while
+language: c
+rule:
+  all:
+    - kind: do_statement
+    - has:
+        field: body
+        pattern: $BODY
+    - has:
+        field: condition
+        pattern: $COND
+fix: while $COND $BODY
