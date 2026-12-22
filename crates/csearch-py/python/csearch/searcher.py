@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 
 from ._native import CodeBase, SaturationReport
 from .patterns import compile_expr, compile_stmts
@@ -22,7 +21,8 @@ class Searcher:
     @classmethod
     def from_file(cls, path: "str | os.PathLike") -> "Searcher":
         """Loads the UTF-8 C file at `path`."""
-        return cls.from_source(Path(path).read_text(encoding="utf-8"))
+        with open(path, encoding="utf-8", newline="") as file:
+            return cls.from_source(file.read())
 
     @property
     def source(self) -> str:
@@ -69,5 +69,6 @@ class Searcher:
 
     def search_stmts(self, pattern: str) -> list[StatementMatch]:
         """Finds every body whose statements match a C statement-list pattern."""
-        native = self._code_base.search_statements(compile_stmts(pattern))
-        return [make_statement_match(self._source, m) for m in native]
+        tokens = compile_stmts(pattern)
+        native = self._code_base.search_statements(tokens)
+        return [make_statement_match(self._source, m, tokens) for m in native]

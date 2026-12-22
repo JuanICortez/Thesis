@@ -7,15 +7,27 @@ from ._native import CSearchError
 from .searcher import Searcher
 
 
+def _non_negative(kind):
+    """Returns an argparse type that parses with `kind` and rejects negative values."""
+
+    def parse(text: str):
+        value = kind(text)
+        if not value >= 0:
+            raise argparse.ArgumentTypeError(f"must not be negative, got {text}")
+        return value
+
+    return parse
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="csearch", description="Search C code with C-style patterns.")
     parser.add_argument("args", nargs="+", metavar="[FILE] PATTERN", help="a file and a pattern, or only a pattern with -e")
     parser.add_argument("-e", "--source", metavar="SRC", help="search this C text instead of a file")
     parser.add_argument("--stmts", action="store_true", help="treat PATTERN as a list of C statements")
     parser.add_argument("--rules", action="append", default=[], metavar="FILE", help="rule file to add; repeatable")
-    parser.add_argument("--node-limit", type=int, default=100_000, metavar="N")
-    parser.add_argument("--iter-limit", type=int, default=30, metavar="N")
-    parser.add_argument("--time-limit", type=float, default=60.0, metavar="SECONDS")
+    parser.add_argument("--node-limit", type=_non_negative(int), default=100_000, metavar="N")
+    parser.add_argument("--iter-limit", type=_non_negative(int), default=30, metavar="N")
+    parser.add_argument("--time-limit", type=_non_negative(float), default=60.0, metavar="SECONDS")
     return parser
 
 

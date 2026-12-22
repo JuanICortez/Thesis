@@ -57,3 +57,11 @@ def test_a_malformed_json_file_is_a_rule_error(tmp_path):
     path.write_text("[{")
     with pytest.raises(csearch.RuleError):
         load_rules(path)
+
+
+@pytest.mark.parametrize("text", ["{}", '"x"', "3"])
+def test_a_json_rule_file_that_is_not_a_list_is_a_rule_error(tmp_path, text):
+    path = tmp_path / "rules.json"
+    path.write_text(text)
+    with pytest.raises(csearch.RuleError):
+        load_rules(path)

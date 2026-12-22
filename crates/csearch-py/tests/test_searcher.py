@@ -68,3 +68,26 @@ def test_an_ellipsis_in_an_expression_search_is_a_pattern_error():
 def test_the_source_and_skipped_report_are_readable():
     s = Searcher.from_source(SAMPLE)
     assert s.source == SAMPLE and s.skipped == []
+
+
+@pytest.mark.parametrize(
+    "pattern, count",
+    [("c = ?r; ... return ?x;", 3), ("int c; ...", 2), ("... ...", 2)],
+)
+def test_statement_elements_line_up_with_the_pattern_elements(pattern, count):
+    for match in Searcher.from_source(SAMPLE).search_stmts(pattern):
+        assert len(match.elements) == count
+
+
+def test_an_ellipsis_element_has_no_spans():
+    [match] = Searcher.from_source(SAMPLE).search_stmts("int c; ... return ?x;")
+    assert match.elements[1] == [] and match.elements[0] and match.elements[2]
+
+
+def test_from_file_keeps_crlf_so_offsets_index_the_real_file(tmp_path):
+    path = tmp_path / "f.c"
+    raw = b"int f(int a, int b) {\r\n    return a + b;\r\n}\r\n"
+    path.write_bytes(raw)
+    [match] = Searcher.from_file(path).search("?a + ?b")
+    span = match.spans[0]
+    assert raw.decode()[span.start:span.end] == "a + b" and span.line == 2

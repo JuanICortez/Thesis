@@ -101,3 +101,17 @@ def test_a_rule_search_matches_the_rust_cli(capsys, rust_cli, tmp_path):
     rules.write_text(json.dumps([MUL_TWO]))
     out = run(capsys, "-e", MUL, "--rules", str(rules), "?a + ?b")[1]
     assert out == rust_out(rust_cli, MUL, "(add ?a ?b)", flags=["--rules", str(rules)])
+
+
+@pytest.mark.parametrize("flag", ["--node-limit", "--iter-limit", "--time-limit"])
+def test_a_negative_limit_is_a_usage_error_not_a_traceback(capsys, flag):
+    with pytest.raises(SystemExit) as stop:
+        main(["-e", SAMPLE, flag, "-1", "?a"])
+    assert stop.value.code == 2 and "Traceback" not in capsys.readouterr().err
+
+
+def test_a_non_list_rule_file_is_one_error_line(capsys, tmp_path):
+    rules = tmp_path / "rules.json"
+    rules.write_text("{}")
+    code, out, err = run(capsys, "-e", SAMPLE, "--rules", str(rules), "?a")
+    assert code == 1 and err.startswith("error: ") and "Traceback" not in err

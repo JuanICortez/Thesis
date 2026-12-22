@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,9 @@ def make_match(src: str, native) -> Match:
     return Match(make_spans(src, native.spans))
 
 
-def make_statement_match(src: str, native) -> StatementMatch:
-    """Converts a native statement match into a `StatementMatch`."""
-    return StatementMatch([make_spans(src, element) for element in native.spans])
+def make_statement_match(src: str, native, tokens: Optional[list] = None) -> StatementMatch:
+    """Converts a native statement match; with the pattern `tokens`, each `...` gets an empty element."""
+    elements = iter(native.spans)
+    if tokens is None:
+        return StatementMatch([make_spans(src, element) for element in elements])
+    return StatementMatch([[] if token == "..." else make_spans(src, next(elements)) for token in tokens])

@@ -37,7 +37,10 @@ def load_rules(path: "str | os.PathLike") -> list:
     if os.fspath(path).endswith(".json"):
         with open(path, encoding="utf-8") as file:
             try:
-                return json.load(file)
+                rules = json.load(file)
             except json.JSONDecodeError as error:
                 raise RuleError(f"{os.fspath(path)}: {error}") from error
+        if not isinstance(rules, list):
+            raise RuleError(f"{os.fspath(path)}: expected a list of rules")
+        return rules
     return [rule.to_native() for rule in dsl.load(path)]
