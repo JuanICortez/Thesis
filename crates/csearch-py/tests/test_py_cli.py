@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from csearch.cli import main
+from csearch.cli import MatchPrinter, main
+from csearch.results import Span
 
 ROOT = Path(__file__).resolve().parents[3]
 RUST_CLI = ROOT / "target" / "debug" / "csearch-cli"
@@ -123,3 +124,14 @@ def test_a_non_list_rule_file_is_one_error_line(capsys, tmp_path):
     rules.write_text("{}")
     code, out, err = run(capsys, "-e", SAMPLE, "--rules", str(rules), "?a")
     assert code == 1 and err.startswith("error: ") and "Traceback" not in err
+
+
+def test_a_match_printer_renders_the_lines_each_group_touches():
+    src = "a\nb + c\nd\n"
+    group = [Span.from_offsets(src, 2, 7)]
+    assert MatchPrinter(src).render([group, []]) == "1 match\n2 | b + c\n\n"
+
+
+def test_a_match_printer_pads_numbers_to_the_width_of_the_line_count():
+    src = "\n" * 9 + "x\n"
+    assert MatchPrinter(src).render([[Span.from_offsets(src, 0, 1)]]).splitlines()[1] == " 1 | "

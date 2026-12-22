@@ -30,59 +30,87 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _rows(src: str, spans) -> list:
-    """Lists the 1-based number and text of every source line the spans touch, once each."""
-    lines = re.findall(r"[^\n]*\n|[^\n]+", src) or [""]
-    rows, offset = [], 0
-    for number, line in enumerate(lines, start=1):
-        line_end = offset + max(len(line), 1)
-        if any(s.start < line_end and max(s.end, s.start + 1) > offset for s in spans):
-            rows.append((number, line.rstrip("\n").rstrip("\r")))
-        offset = line_end
-    return rows
+class MatchPrinter:
+    """Renders matches the way the Rust command line does: each touched source line, numbered."""
+
+    def __init__(self, src: str):
+        self._lines = re.findall(r"[^\n]*\n|[^\n]+", src) or [""]
+        self._width = len(str(max(len(src.split("\n")) - src.endswith("\n"), 1)))
+
+    def render(self, groups: list) -> str:
+        """Formats the non-empty span groups under a `N match(es)` header."""
+        groups = [group for group in groups if group]
+        out = f"{len(groups)} {'match' if len(groups) == 1 else 'matches'}\n"
+        for spans in groups:
+            rows = self._rows(spans)
+            out += "".join(f"{number:>{self._width}} | {text}\n" for number, text in rows) + "\n"
+        return out
+
+    def _rows(self, spans: list) -> list:
+        """Lists the 1-based number and text of every source line the spans touch, once each."""
+        rows, offset = [], 0
+        for number, line in enumerate(self._lines, start=1):
+            line_end = offset + max(len(line), 1)
+            if any(s.start < line_end and max(s.end, s.start + 1) > offset for s in spans):
+                rows.append((number, line.rstrip("\n").rstrip("\r")))
+            offset = line_end
+        return rows
 
 
-def _render(src: str, groups) -> str:
-    """Formats the match groups as the Rust command line does."""
-    groups = [g for g in groups if g]
-    width = len(str(max(len(src.split("\n")) - src.endswith("\n"), 1)))
-    out = f"{len(groups)} {'match' if len(groups) == 1 else 'matches'}\n"
-    for spans in groups:
-        out += "".join(f"{number:>{width}} | {text}\n" for number, text in _rows(src, spans))
-        out += "\n"
-    return out
+class Command:
+    """One run of the command line: parsed options in, rendered matches and an exit code out."""
+
+    def __init__(self, options: argparse.Namespace):
+        self._options = options
+
+    @classmethod
+    def parse(cls) -> "Command":
+        """Reads the options from `sys.argv`; a usage error exits with status 2."""
+        parser = _parser()
+        options = parser.parse_args()
+        if len(options.args) != (1 if options.source is not None else 2):
+            parser.error("give FILE and PATTERN, or only PATTERN with -e")
+        return cls(options)
+
+    def run(self) -> int:
+        """Loads, saturates, searches and prints; returns the exit code."""
+        try:
+            searcher = self._load()
+            for name, error in searcher.skipped:
+                print(f"skipped {name}: {error}", file=sys.stderr)
+            self._saturate(searcher)
+            groups = self._search(searcher)
+        except (CSearchError, OSError, ValueError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
+        sys.stdout.write(MatchPrinter(searcher.source).render(groups))
+        return 0
+
+    def _load(self) -> Searcher:
+        if self._options.source is not None:
+            return Searcher.from_source(self._options.source)
+        return Searcher.from_file(self._options.args[0])
+
+    def _saturate(self, searcher: Searcher) -> None:
+        """Adds the rule files and saturates, warning on stderr if a limit stopped it."""
+        if not self._options.rules:
+            return
+        for path in self._options.rules:
+            searcher.add_rules(path)
+        report = searcher.saturate(self._options.node_limit, self._options.iter_limit, self._options.time_limit)
+        if report.stop_reason != "saturated":
+            print(
+                f"warning: saturation stopped at {report.stop_reason} after {report.iterations} "
+                f"iterations ({report.nodes} nodes); matches may be missing",
+                file=sys.stderr,
+            )
+
+    def _search(self, searcher: Searcher) -> list:
+        pattern = self._options.args[-1]
+        matches = searcher.search_stmts(pattern) if self._options.stmts else searcher.search(pattern)
+        return [match.spans for match in matches]
 
 
 def main() -> int:
     """Runs the command line and returns its exit code."""
-    parser = _parser()
-    options = parser.parse_args()
-    if len(options.args) != (1 if options.source is not None else 2):
-        parser.error("give FILE and PATTERN, or only PATTERN with -e")
-    pattern = options.args[-1]
-    try:
-        if options.source is not None:
-            searcher = Searcher.from_source(options.source)
-        else:
-            searcher = Searcher.from_file(options.args[0])
-        for name, error in searcher.skipped:
-            print(f"skipped {name}: {error}", file=sys.stderr)
-        if options.rules:
-            for path in options.rules:
-                searcher.add_rules(path)
-            report = searcher.saturate(options.node_limit, options.iter_limit, options.time_limit)
-            if report.stop_reason != "saturated":
-                print(
-                    f"warning: saturation stopped at {report.stop_reason} after {report.iterations} "
-                    f"iterations ({report.nodes} nodes); matches may be missing",
-                    file=sys.stderr,
-                )
-        if options.stmts:
-            groups = [m.spans for m in searcher.search_stmts(pattern)]
-        else:
-            groups = [m.spans for m in searcher.search(pattern)]
-    except (CSearchError, OSError, ValueError) as error:
-        print(f"error: {error}", file=sys.stderr)
-        return 1
-    sys.stdout.write(_render(searcher.source, groups))
-    return 0
+    return Command.parse().run()
