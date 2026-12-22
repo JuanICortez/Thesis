@@ -7,3 +7,6 @@ from .rules import Rule, load_rules
 from .searcher import Searcher
 
 __all__ = ["Match", "Rule", "Searcher", "Span", "StatementMatch", "load_rules"]
+from .dsl.errors import SpecError  # noqa: E402,F401
+from .dsl.spec import Limits, Outcome, SearchSpec, Source  # noqa: E402,F401
+from .patterns import ExprPattern, StatementPattern  # noqa: E402,F401
