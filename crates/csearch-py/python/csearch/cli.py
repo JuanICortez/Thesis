@@ -1,7 +1,6 @@
 import argparse
 import re
 import sys
-from typing import Optional
 
 from ._native import CSearchError
 from .searcher import Searcher
@@ -54,10 +53,10 @@ def _render(src: str, groups) -> str:
     return out
 
 
-def main(argv: Optional[list] = None) -> int:
+def main() -> int:
     """Runs the command line and returns its exit code."""
     parser = _parser()
-    options = parser.parse_args(argv)
+    options = parser.parse_args()
     if len(options.args) != (1 if options.source is not None else 2):
         parser.error("give FILE and PATTERN, or only PATTERN with -e")
     pattern = options.args[-1]

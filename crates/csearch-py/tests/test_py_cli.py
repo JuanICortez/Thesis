@@ -1,5 +1,6 @@
 import json
 import shutil
+import sys
 import subprocess
 from pathlib import Path
 
@@ -15,8 +16,15 @@ UNICODE = "int f(int a) {\n    /* é */ return a + 2;\n}\n"
 MUL_TWO = {"name": "mul-two", "lhs": "(mul ?a 2)", "rhs": "(add ?a ?a)"}
 
 
+def call_main(*argv):
+    """Runs `main` as if `argv` had been typed on the command line."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sys, "argv", ["csearch", *argv])
+        return main()
+
+
 def run(capsys, *argv):
-    code = main(list(argv))
+    code = call_main(*argv)
     captured = capsys.readouterr()
     return code, captured.out, captured.err
 
@@ -106,7 +114,7 @@ def test_a_rule_search_matches_the_rust_cli(capsys, rust_cli, tmp_path):
 @pytest.mark.parametrize("flag", ["--node-limit", "--iter-limit", "--time-limit"])
 def test_a_negative_limit_is_a_usage_error_not_a_traceback(capsys, flag):
     with pytest.raises(SystemExit) as stop:
-        main(["-e", SAMPLE, flag, "-1", "?a"])
+        call_main("-e", SAMPLE, flag, "-1", "?a")
     assert stop.value.code == 2 and "Traceback" not in capsys.readouterr().err
 
 

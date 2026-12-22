@@ -1,9 +1,9 @@
 import json
 import os
 from dataclasses import dataclass
-from typing import Optional
 
-from . import dsl
+from csearch import dsl
+
 from ._native import RuleError
 from .patterns import compile_expr
 
@@ -15,9 +15,9 @@ class Rule:
     name: str
     lhs: str
     rhs: str
-    when: Optional[dict] = None
-    lhs_tag: Optional[str] = None
-    rhs_tag: Optional[str] = None
+    when: dict | None = None
+    lhs_tag: str | None = None
+    rhs_tag: str | None = None
 
     def to_native(self) -> dict:
         """Returns the rule in the dict form the native `add_rules` takes."""

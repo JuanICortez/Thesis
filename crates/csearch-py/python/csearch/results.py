@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -37,7 +36,15 @@ def make_spans(src: str, pairs: list[tuple[int, int]]) -> list[Span]:
     spans = []
     for start, end in pairs:
         line_start = src.rfind("\n", 0, start) + 1
-        spans.append(Span(start, end, src.count("\n", 0, start) + 1, start - line_start + 1, src[start:end]))
+        spans.append(
+            Span(
+                start,
+                end,
+                src.count("\n", 0, start) + 1,
+                start - line_start + 1,
+                src[start:end],
+            )
+        )
     return spans
 
 
@@ -46,9 +53,13 @@ def make_match(src: str, native) -> Match:
     return Match(make_spans(src, native.spans))
 
 
-def make_statement_match(src: str, native, tokens: Optional[list] = None) -> StatementMatch:
+def make_statement_match(
+    src: str, native, tokens: list | None = None
+) -> StatementMatch:
     """Converts a native statement match; with the pattern `tokens`, each `...` gets an empty element."""
     elements = iter(native.spans)
     if tokens is None:
         return StatementMatch([make_spans(src, element) for element in elements])
-    return StatementMatch([[] if token == "..." else make_spans(src, next(elements)) for token in tokens])
+    return StatementMatch(
+        [[] if token == "..." else make_spans(src, next(elements)) for token in tokens]
+    )
