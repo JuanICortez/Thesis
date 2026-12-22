@@ -1,11 +1,12 @@
 //! Constant folding: CAst → CAst, run after the source rewrite and translation.
 //!
-//! Replaces an arithmetic expression over integer literals with the literal it
-//! evaluates to. Anything undefined or out of `i64` range is left as written.
-use crate::cast::{BinOp, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
+//! Replaces an arithmetic, comparison or logical expression over integer literals
+//! with the literal it evaluates to. Comparisons and logical operators yield `0` or
+//! `1`, as in C. Anything undefined or out of `i64` range is left as written.
 use crate::cast::walk::for_each_statement_mut;
+use crate::cast::{BinOp, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
 
-/// Folds every constant `+ - * / % << >>` expression in `unit` into an `Int`.
+/// Folds every constant binary expression over integer literals in `unit` into an `Int`.
 pub fn fold_constants(mut unit: TranslationUnit) -> TranslationUnit {
     for item in &mut unit.items {
         if let ItemKind::Function(function) = &mut item.kind {
@@ -27,7 +28,7 @@ fn shift_right(x: i64, n: i64) -> Option<i64> {
     x.checked_shr(u32::try_from(n).ok()?)
 }
 
-/// The value of `x op y`, or `None` when `op` is not folded or the result is undefined.
+/// The value of `x op y` (`0` or `1` for comparisons and logic), or `None` when it is undefined.
 fn evaluate(op: &BinOp, x: i64, y: i64) -> Option<i64> {
     match op {
         BinOp::Add => x.checked_add(y),
@@ -38,7 +39,16 @@ fn evaluate(op: &BinOp, x: i64, y: i64) -> Option<i64> {
         BinOp::Mod => x.checked_rem(y),
         BinOp::Shl => shift_left(x, y),
         BinOp::Shr => shift_right(x, y),
-        _ => None,
+
+        BinOp::Le => Some((x <= y) as i64),
+        BinOp::Ge => Some((x >= y) as i64),
+        BinOp::Lt => Some((x < y) as i64),
+        BinOp::Gt => Some((x > y) as i64),
+        BinOp::Eq => Some((x == y) as i64),
+        BinOp::Ne => Some((x != y) as i64),
+
+        BinOp::And => Some((x != 0 && y != 0) as i64),
+        BinOp::Or => Some((x != 0 || y != 0) as i64),
     }
 }
 
@@ -74,7 +84,10 @@ fn fold_expression(expression: &mut Expression) {
             }
         }
         ExprKind::Call { args, .. } => args.iter_mut().for_each(fold_expression),
-        ExprKind::Variable(_) | ExprKind::Int(_) | ExprKind::String(_) | ExprKind::Unsupported { .. } => {}
+        ExprKind::Variable(_)
+        | ExprKind::Int(_)
+        | ExprKind::String(_)
+        | ExprKind::Unsupported { .. } => {}
     }
 }
 
@@ -82,8 +95,8 @@ fn fold_expression(expression: &mut Expression) {
 mod tests {
     use super::*;
     use crate::cast::{dump, ExprKind, StmtKind};
-    use crate::testing::{lower, unsupported_counts, CORPUS};
     use crate::span::Span;
+    use crate::testing::{lower, unsupported_counts, CORPUS};
 
     fn function(body: &str) -> String {
         format!("int f(int a, int n) {{ {body} }}")
@@ -111,7 +124,25 @@ mod tests {
         same("return 7 % 3;", "return 1;");
         same("return 1 << 3;", "return 8;");
         same("return 16 >> 2;", "return 4;");
-        assert_ne!(folded("return 1 + 2;"), dump(&lower(&function("return 1 + 2;"))));
+        assert_ne!(
+            folded("return 1 + 2;"),
+            dump(&lower(&function("return 1 + 2;")))
+        );
+    }
+
+    #[test]
+    fn folds_comparisons_and_logic_to_zero_or_one() {
+        same("return 1 < 2;", "return 1;");
+        same("return 2 <= 1;", "return 0;");
+        same("return 3 == 3;", "return 1;");
+        same("return 1 && 0;", "return 0;");
+        same("return 0 || 5;", "return 1;");
+        same("return (0 - 1) < 1;", "return 1;"); // negatives compare as signed
+    }
+
+    #[test]
+    fn leaves_short_circuit_with_a_non_literal_operand_alone() {
+        declines("return 0 && g();");
     }
 
     #[test]
@@ -158,7 +189,10 @@ mod tests {
             panic!("expected a return with a value");
         };
         let start = src.find("1 + 2").unwrap();
-        assert!(matches!(expression.kind, ExprKind::Int(3)), "{expression:?}");
+        assert!(
+            matches!(expression.kind, ExprKind::Int(3)),
+            "{expression:?}"
+        );
         assert_eq!(expression.span, Span::new(start, start + "1 + 2".len()));
     }
 
