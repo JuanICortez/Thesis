@@ -3,7 +3,8 @@ import re
 import sys
 
 from ._native import CSearchError
-from .searcher import Searcher
+from .dsl.spec import Limits, SearchSpec, Source
+from .patterns import ExprPattern, StatementPattern
 
 
 def _non_negative(kind):
@@ -20,13 +21,14 @@ def _non_negative(kind):
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="csearch", description="Search C code with C-style patterns.")
-    parser.add_argument("args", nargs="+", metavar="[FILE] PATTERN", help="a file and a pattern, or only a pattern with -e")
+    parser.add_argument("args", nargs="*", metavar="[FILE] PATTERN", help="a file and a pattern, or only a pattern with -e")
+    parser.add_argument("--spec", metavar="FILE", help="run the search described by a YAML file; no other input is allowed")
     parser.add_argument("-e", "--source", metavar="SRC", help="search this C text instead of a file")
     parser.add_argument("--stmts", action="store_true", help="treat PATTERN as a list of C statements")
     parser.add_argument("--rules", action="append", default=[], metavar="FILE", help="rule file to add; repeatable")
-    parser.add_argument("--node-limit", type=_non_negative(int), default=100_000, metavar="N")
-    parser.add_argument("--iter-limit", type=_non_negative(int), default=30, metavar="N")
-    parser.add_argument("--time-limit", type=_non_negative(float), default=60.0, metavar="SECONDS")
+    parser.add_argument("--node-limit", type=_non_negative(int), metavar="N")
+    parser.add_argument("--iter-limit", type=_non_negative(int), metavar="N")
+    parser.add_argument("--time-limit", type=_non_negative(float), metavar="SECONDS")
     return parser
 
 
@@ -58,57 +60,58 @@ class MatchPrinter:
 
 
 class Command:
-    """One run of the command line: parsed options in, rendered matches and an exit code out."""
+    """One run of the command line: options in, a `SearchSpec` run, rendered matches and an exit code out."""
 
     def __init__(self, options: argparse.Namespace):
         self._options = options
 
     @classmethod
     def parse(cls) -> "Command":
-        """Reads the options from `sys.argv`; a usage error exits with status 2."""
+        """Reads and checks the options from `sys.argv`; a usage error exits with status 2."""
         parser = _parser()
         options = parser.parse_args()
-        if len(options.args) != (1 if options.source is not None else 2):
+        if options.spec is not None:
+            others = [options.args, options.source, options.stmts, options.rules]
+            limits = [options.node_limit, options.iter_limit, options.time_limit]
+            if any(others) or any(limit is not None for limit in limits):
+                parser.error("--spec cannot be combined with other inputs")
+        elif len(options.args) != (1 if options.source is not None else 2):
             parser.error("give FILE and PATTERN, or only PATTERN with -e")
         return cls(options)
 
     def run(self) -> int:
-        """Loads, saturates, searches and prints; returns the exit code."""
+        """Builds the spec, runs it and prints the result; returns the exit code."""
         try:
-            searcher = self._load()
-            for name, error in searcher.skipped:
-                print(f"skipped {name}: {error}", file=sys.stderr)
-            self._saturate(searcher)
-            groups = self._search(searcher)
+            outcome = self._spec().run()
         except (CSearchError, OSError, ValueError) as error:
             print(f"error: {error}", file=sys.stderr)
             return 1
-        sys.stdout.write(MatchPrinter(searcher.source).render(groups))
+        for name, error in outcome.searcher.skipped:
+            print(f"skipped {name}: {error}", file=sys.stderr)
+        self._warn(outcome.report)
+        sys.stdout.write(MatchPrinter(outcome.searcher.source).render(outcome.groups))
         return 0
 
-    def _load(self) -> Searcher:
-        if self._options.source is not None:
-            return Searcher.from_source(self._options.source)
-        return Searcher.from_file(self._options.args[0])
+    def _spec(self) -> SearchSpec:
+        """The spec in the YAML file, or the one the flags describe."""
+        options = self._options
+        if options.spec is not None:
+            return SearchSpec.from_yaml(options.spec)
+        source = Source.embedded(options.source) if options.source is not None else Source.file(options.args[0])
+        pattern = (StatementPattern if options.stmts else ExprPattern)(options.args[-1])
+        given = {"node_limit": options.node_limit, "iter_limit": options.iter_limit, "time_limit": options.time_limit}
+        limits = Limits(**{key: value for key, value in given.items() if value is not None})
+        return SearchSpec(source, pattern, tuple(options.rules), limits)
 
-    def _saturate(self, searcher: Searcher) -> None:
-        """Adds the rule files and saturates, warning on stderr if a limit stopped it."""
-        if not self._options.rules:
-            return
-        for path in self._options.rules:
-            searcher.add_rules(path)
-        report = searcher.saturate(self._options.node_limit, self._options.iter_limit, self._options.time_limit)
-        if report.stop_reason != "saturated":
+    @staticmethod
+    def _warn(report) -> None:
+        """Prints the saturation warning to stderr when a limit stopped it."""
+        if report is not None and report.stop_reason != "saturated":
             print(
                 f"warning: saturation stopped at {report.stop_reason} after {report.iterations} "
                 f"iterations ({report.nodes} nodes); matches may be missing",
                 file=sys.stderr,
             )
-
-    def _search(self, searcher: Searcher) -> list:
-        pattern = self._options.args[-1]
-        matches = searcher.search_stmts(pattern) if self._options.stmts else searcher.search(pattern)
-        return [match.spans for match in matches]
 
 
 def main() -> int:

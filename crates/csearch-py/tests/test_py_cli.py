@@ -135,3 +135,49 @@ def test_a_match_printer_renders_the_lines_each_group_touches():
 def test_a_match_printer_pads_numbers_to_the_width_of_the_line_count():
     src = "\n" * 9 + "x\n"
     assert MatchPrinter(src).render([[Span.from_offsets(src, 0, 1)]]).splitlines()[1] == " 1 | "
+
+
+JOB = Path(__file__).parent / "data" / "job.yml"
+
+
+def test_a_spec_file_prints_the_same_as_the_equivalent_flags(capsys, tmp_path):
+    rules = tmp_path / "rules.json"
+    rules.write_text(json.dumps([MUL_TWO]))
+    by_flags = run(capsys, "-e", MUL, "--rules", str(rules), "?a + ?b")
+    assert by_flags[1] != "0 matches\n"
+    assert run(capsys, "--spec", str(JOB)) == by_flags
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["-e", MUL], ["--stmts"], ["?a + ?b"], ["--rules", "r.json"], ["--iter-limit", "3"], ["--node-limit", "3"], ["--time-limit", "3"]],
+)
+def test_a_spec_cannot_be_mixed_with_other_inputs(capsys, extra):
+    with pytest.raises(SystemExit) as stop:
+        call_main("--spec", str(JOB), *extra)
+    assert stop.value.code == 2 and "--spec cannot be combined" in capsys.readouterr().err
+
+
+def test_a_malformed_spec_prints_one_error_line_naming_the_part(capsys, tmp_path):
+    spec = tmp_path / "job.yml"
+    spec.write_text('source: {embedded: "x"}\npattern: {expression: "?a"}\nrule: []\n')
+    code, out, err = run(capsys, "--spec", str(spec))
+    assert code == 1 and out == "" and err.startswith("error: rule") and "Traceback" not in err
+
+
+def test_a_missing_spec_file_is_an_error_line(capsys, tmp_path):
+    code, _, err = run(capsys, "--spec", str(tmp_path / "nope.yml"))
+    assert code == 1 and err.startswith("error: ") and "nope.yml" in err
+
+
+def test_a_limit_stop_in_a_spec_warns_like_the_flags_do(capsys, tmp_path):
+    spec = tmp_path / "job.yml"
+    spec.write_text(JOB.read_text().replace("iter-limit: 30", "iter-limit: 0"))
+    _, _, err = run(capsys, "--spec", str(spec))
+    assert "warning: saturation stopped at iteration_limit" in err
+
+
+def test_a_spec_with_a_statement_pattern_prints_the_matching_line(capsys, tmp_path):
+    spec = tmp_path / "job.yml"
+    spec.write_text('source: {embedded: "int f(int x) {\\n    return x;\\n}\\n"}\npattern: {statement: "return ?v;"}\n')
+    assert run(capsys, "--spec", str(spec))[1] == "1 match\n2 |     return x;\n\n"
