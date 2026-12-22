@@ -2,7 +2,8 @@ from pathlib import Path
 
 import yaml
 
-from csearch.patterns import ExprPattern, StatementPattern
+from csearch._native import CSearchError
+from csearch.patterns import ExprPattern, StatementPattern, compile_expr
 from csearch.rules import Rule
 
 from .errors import SpecError
@@ -35,14 +36,17 @@ def _text(value, where: str) -> str:
 def _exactly_one(section: str, mapping: dict, keys: tuple) -> tuple:
     """Returns the (key, value) of the one key from `keys` present in `mapping`; raises `SpecError` otherwise."""
     present = [key for key in keys if key in mapping]
+    if len(present) != 1:
+        raise SpecError(f"{section}: give exactly one of {', '.join(keys)}")
+    return present[0], mapping[present[0]]
 
-    if len(present) > 1:
-        raise SpecError(f"More that one valid key in {section}")
-    elif len(present) < 1:
-        raise SpecError(f"Did not find valid key in {section}")
 
-    key = present[0]
-    return key, mapping[key]
+def _check_c(compile_it, where: str) -> None:
+    """Runs `compile_it`, turning a csearch error into a `SpecError` that names `where`."""
+    try:
+        compile_it()
+    except CSearchError as error:
+        raise SpecError(f"{where}: {error}") from error
 
 
 def _source(data: dict, base: Path) -> Source:
@@ -56,7 +60,9 @@ def _pattern(data: dict) -> ExprPattern | StatementPattern:
     section = _mapping(data.get("pattern", {}), "pattern", {"expression", "statement"})
     key, value = _exactly_one("pattern", section, ("expression", "statement"))
     value = _text(value, f"pattern.{key}")
-    return ExprPattern(value) if key == "expression" else StatementPattern(value)
+    pattern = ExprPattern(value) if key == "expression" else StatementPattern(value)
+    _check_c(pattern.compile, f"pattern.{key}")
+    return pattern
 
 
 def _limits(data: dict) -> Limits:
@@ -75,6 +81,8 @@ def _rule(item, index: int) -> Rule:
         for key in ("name", "lhs", "rhs", "lhs_tag", "rhs_tag")
         if key in fields
     }
+    for side in ("lhs", "rhs"):
+        _check_c(lambda side=side: compile_expr(texts[side], wildcards=False), f"{where}.{side}")
     when = fields.get("when")
     if when is not None and not isinstance(when, dict):
         raise SpecError(f"{where}.when: expected a mapping")
@@ -96,6 +104,8 @@ def read_spec(path: str | Path) -> SearchSpec:
             data = yaml.safe_load(file)
     except OSError as error:
         raise SpecError(f"{path.absolute()}: {error.strerror}") from error
+    except UnicodeDecodeError as error:
+        raise SpecError(f"{path.absolute()}: not a UTF-8 text file ({error.reason})") from error
     except yaml.YAMLError as error:
         raise SpecError(f"{path.absolute()}: invalid YAML: {error}") from error
     if not isinstance(data, dict):

@@ -10,11 +10,14 @@ from ..searcher import Searcher
 from .errors import SpecError
 
 
+_LIMIT_MAX = 2**63 - 1
+
+
 def _check_limit(key: str, value, kind: type) -> None:
     """Raises `SpecError` unless `value` is a non-negative number of `kind` (a bool never is)."""
     valid = isinstance(value, (int, float) if kind is float else int) and not isinstance(value, bool)
-    if not valid or not value >= 0:
-        raise SpecError(f"config.{key}: must be a non-negative number")
+    if not valid or not 0 <= value <= _LIMIT_MAX:
+        raise SpecError(f"config.{key}: must be a non-negative number no larger than {_LIMIT_MAX}")
 
 
 @dataclass(frozen=True)

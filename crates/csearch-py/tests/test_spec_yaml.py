@@ -84,3 +84,48 @@ def test_a_malformed_spec_is_a_spec_error_naming_the_part(tmp_path, text, where)
 def test_a_missing_file_is_a_spec_error(tmp_path):
     with pytest.raises(SpecError, match="nope.yml"):
         SearchSpec.from_yaml(tmp_path / "nope.yml")
+
+
+@pytest.mark.parametrize(
+    "text, where",
+    [
+        ('source: {embedded: "x"}\npattern: {expression: "?a +"}\n', "pattern.expression"),
+        ('source: {embedded: "x"}\npattern: {expression: "..."}\n', "pattern.expression"),
+        ('source: {embedded: "x"}\npattern: {statement: "if ("}\n', "pattern.statement"),
+        (BASE + "rules: [{name: r, lhs: '?a *', rhs: '?a'}]\n", "rules[0].lhs"),
+        (BASE + "rules: [{name: r, lhs: '_ * 2', rhs: '?a'}]\n", "rules[0].lhs"),
+        (BASE + "rules: [{name: r, lhs: '?a', rhs: '_'}]\n", "rules[0].rhs"),
+        (BASE + "rules: [{name: ok, lhs: '?a * 2', rhs: '?a'}, {name: r, lhs: '?a +', rhs: '?a'}]\n", "rules[1].lhs"),
+    ],
+)
+def test_a_c_error_in_the_spec_names_the_part_at_fault(tmp_path, text, where):
+    with pytest.raises(SpecError) as error:
+        spec_from(tmp_path, text)
+    assert str(error.value).startswith(f"{where}: ")
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("node-limit", "99999999999999999999999"),
+        ("iter-limit", "99999999999999999999999"),
+        ("time-limit", ".inf"),
+        ("time-limit", ".nan"),
+    ],
+)
+def test_a_limit_the_native_layer_cannot_take_is_a_spec_error(tmp_path, key, value):
+    with pytest.raises(SpecError, match=f"config.{key}"):
+        spec_from(tmp_path, BASE + f"config: {{{key}: {value}}}\n")
+
+
+def test_a_file_that_is_not_utf8_is_a_spec_error_naming_it(tmp_path):
+    path = tmp_path / "job.yml"
+    path.write_bytes(b"\xff\xfe\x00\x00")
+    with pytest.raises(SpecError, match="job.yml"):
+        SearchSpec.from_yaml(path)
+
+
+def test_the_one_of_message_lists_the_allowed_keys(tmp_path):
+    with pytest.raises(SpecError) as error:
+        spec_from(tmp_path, 'source: {filepath: a.c, embedded: "x"}\npattern: {expression: "?a"}\n')
+    assert str(error.value) == "source: give exactly one of filepath, embedded"

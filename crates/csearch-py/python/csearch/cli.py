@@ -83,7 +83,7 @@ class Command:
         """Builds the spec, runs it and prints the result; returns the exit code."""
         try:
             outcome = self._spec().run()
-        except (CSearchError, OSError, ValueError) as error:
+        except (CSearchError, OSError, ValueError, OverflowError) as error:
             print(f"error: {error}", file=sys.stderr)
             return 1
         for name, error in outcome.searcher.skipped:

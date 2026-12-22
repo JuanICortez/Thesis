@@ -181,3 +181,10 @@ def test_a_spec_with_a_statement_pattern_prints_the_matching_line(capsys, tmp_pa
     spec = tmp_path / "job.yml"
     spec.write_text('source: {embedded: "int f(int x) {\\n    return x;\\n}\\n"}\npattern: {statement: "return ?v;"}\n')
     assert run(capsys, "--spec", str(spec))[1] == "1 match\n2 |     return x;\n\n"
+
+
+def test_a_limit_too_big_for_the_native_layer_is_one_error_line(capsys, tmp_path):
+    rules = tmp_path / "rules.json"
+    rules.write_text(json.dumps([MUL_TWO]))
+    code, _, err = run(capsys, "-e", MUL, "--rules", str(rules), "--node-limit", "9" * 25, "?a + ?b")
+    assert code == 1 and err.startswith("error: ") and "Traceback" not in err
