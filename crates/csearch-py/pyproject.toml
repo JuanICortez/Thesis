@@ -11,6 +11,9 @@ authors = [
 ]
 requires-python = ">=3.9"
 
+[project.scripts]
+csearch = "csearch.cli:main"
+
 [tool.maturin]
 python-source = "python"
 module-name = "csearch._native"
