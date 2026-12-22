@@ -1,4 +1,9 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Self
+
+from ._native import Match as NativeMatch
+from ._native import StatementMatch as NativeStatementMatch
 
 
 @dataclass(frozen=True)
@@ -12,7 +17,7 @@ class Span:
     text: str
 
     @classmethod
-    def from_offsets(cls, src: str, start: int, end: int) -> "Span":
+    def from_offsets(cls, src: str, start: int, end: int) -> Self:
         """Builds the span of `src` between two character offsets."""
         line_start = src.rfind("\n", 0, start) + 1
 
@@ -32,7 +37,7 @@ class Match:
     spans: list[Span]
 
     @classmethod
-    def from_native(cls, src: str, native) -> "Match":
+    def from_native(cls, src: str, native: NativeMatch) -> Self:
         """Converts a native expression match."""
         return cls([Span.from_offsets(src, start, end) for start, end in native.spans])
 
@@ -50,8 +55,8 @@ class StatementMatch:
 
     @classmethod
     def from_native(
-        cls, src: str, native, tokens: list | None = None
-    ) -> "StatementMatch":
+        cls, src: str, native: NativeStatementMatch, tokens: Sequence[str] | None = None
+    ) -> Self:
         """Converts a native statement match; with the pattern `tokens`, each `...` gets an empty element."""
         converted = (
             [Span.from_offsets(src, start, end) for start, end in element]

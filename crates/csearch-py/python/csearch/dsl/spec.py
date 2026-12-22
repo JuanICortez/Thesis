@@ -1,4 +1,4 @@
-import os
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,10 +13,10 @@ from .errors import SpecError
 _LIMIT_MAX = 2**63 - 1
 
 
-def _check_limit(key: str, value, kind: type) -> None:
+def _check_limit(key: str, value: object, kind: type[int] | type[float]) -> None:
     """Raises `SpecError` unless `value` is a non-negative number of `kind` (a bool never is)."""
-    valid = isinstance(value, (int, float) if kind is float else int) and not isinstance(value, bool)
-    if not valid or not 0 <= value <= _LIMIT_MAX:
+    numbers = (int, float) if kind is float else (int,)
+    if isinstance(value, bool) or not isinstance(value, numbers) or not 0 <= value <= _LIMIT_MAX:
         raise SpecError(f"config.{key}: must be a non-negative number no larger than {_LIMIT_MAX}")
 
 
@@ -28,34 +28,50 @@ class Limits:
     iter_limit: int = 30
     time_limit: float = 60.0
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         _check_limit("node-limit", self.node_limit, int)
         _check_limit("iter-limit", self.iter_limit, int)
         _check_limit("time-limit", self.time_limit, float)
         object.__setattr__(self, "time_limit", float(self.time_limit))
 
 
-@dataclass(frozen=True)
-class Source:
+class Source(ABC):
     """Where the C code comes from: a file or text given inline."""
 
-    path: Path | None = None
-    text: str | None = None
-
-    @classmethod
-    def file(cls, path: "str | os.PathLike") -> "Source":
+    @staticmethod
+    def file(path: str | Path) -> "FileSource":
         """A source read from the UTF-8 file at `path`."""
-        return cls(path=Path(path))
+        return FileSource(Path(path))
 
-    @classmethod
-    def embedded(cls, text: str) -> "Source":
+    @staticmethod
+    def embedded(text: str) -> "EmbeddedSource":
         """A source given as text."""
-        return cls(text=text)
+        return EmbeddedSource(text)
 
+    @abstractmethod
     def load(self) -> Searcher:
         """Loads the source into a `Searcher`."""
-        if self.path is not None:
-            return Searcher.from_file(self.path)
+
+
+@dataclass(frozen=True)
+class FileSource(Source):
+    """C code in a UTF-8 file."""
+
+    path: Path
+
+    def load(self) -> Searcher:
+        """Loads the file into a `Searcher`."""
+        return Searcher.from_file(self.path)
+
+
+@dataclass(frozen=True)
+class EmbeddedSource(Source):
+    """C code given as text."""
+
+    text: str
+
+    def load(self) -> Searcher:
+        """Loads the text into a `Searcher`."""
         return Searcher.from_source(self.text)
 
 
@@ -80,19 +96,19 @@ class SearchSpec:
     def run(self) -> Outcome:
         """Loads the source, adds the rules, saturates if there are any, and searches."""
         searcher = self.source.load()
-        report = None
+        report: SaturationReport | None = None
         if self.rules:
             for rule in self.rules:
                 searcher.add_rules(rule)
             report = searcher.saturate(self.limits.node_limit, self.limits.iter_limit, self.limits.time_limit)
         if isinstance(self.pattern, StatementPattern):
-            matches = searcher.search_stmts(self.pattern)
+            groups = [match.spans for match in searcher.search_stmts(self.pattern)]
         else:
-            matches = searcher.search(self.pattern)
-        return Outcome(searcher, [match.spans for match in matches], report)
+            groups = [match.spans for match in searcher.search(self.pattern)]
+        return Outcome(searcher, groups, report)
 
     @classmethod
-    def from_yaml(cls, path: "str | os.PathLike") -> "SearchSpec":
+    def from_yaml(cls, path: str | Path) -> "SearchSpec":
         """Reads a spec from the YAML file at `path`."""
         from .reader import read_spec
 

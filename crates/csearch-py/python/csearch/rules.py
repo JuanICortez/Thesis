@@ -6,6 +6,7 @@ from csearch import dsl
 
 from ._native import RuleError
 from .patterns import compile_expr
+from .types import NativeRule, When
 
 
 @dataclass(frozen=True)
@@ -15,26 +16,29 @@ class Rule:
     name: str
     lhs: str
     rhs: str
-    when: dict | None = None
+    when: When | None = None
     lhs_tag: str | None = None
     rhs_tag: str | None = None
 
-    def to_native(self) -> dict:
+    def to_native(self) -> NativeRule:
         """Returns the rule in the dict form the native `add_rules` takes."""
-        native = {
+        native: NativeRule = {
             "name": self.name,
             "lhs": compile_expr(self.lhs, wildcards=False),
             "rhs": compile_expr(self.rhs, wildcards=False),
         }
 
-        for key in ("lhs_tag", "rhs_tag", "when"):
-            if getattr(self, key) is not None:
-                native[key] = getattr(self, key)
+        if self.lhs_tag is not None:
+            native["lhs_tag"] = self.lhs_tag
+        if self.rhs_tag is not None:
+            native["rhs_tag"] = self.rhs_tag
+        if self.when is not None:
+            native["when"] = self.when
 
         return native
 
 
-def load_rules(path: str | Path) -> list:
+def load_rules(path: str | Path) -> list[NativeRule]:
     """Reads a rule file and returns its rules as native dicts: `.json` as is, other formats through `dsl`."""
 
     if (filepath := Path(path)).suffix == ".json":

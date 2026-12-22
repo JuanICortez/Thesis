@@ -1,10 +1,15 @@
+from collections.abc import Callable, Collection, Sequence
+from functools import partial
 from pathlib import Path
+from typing import NamedTuple, cast
 
 import yaml
 
 from csearch._native import CSearchError
 from csearch.patterns import ExprPattern, StatementPattern, compile_expr
 from csearch.rules import Rule
+
+from csearch.types import When, YamlMapping
 
 from .errors import SpecError
 from .spec import Limits, SearchSpec, Source
@@ -14,7 +19,7 @@ _CONFIG = {"node-limit", "iter-limit", "time-limit"}
 _RULE = {"name", "lhs", "rhs", "when", "lhs_tag", "rhs_tag"}
 
 
-def _mapping(value, where: str, allowed: set) -> dict:
+def _mapping(value: object, where: str, allowed: Collection[str]) -> YamlMapping:
     """Returns `value` if it is a mapping whose keys are all in `allowed`, else raises `SpecError`."""
     if not isinstance(value, dict):
         raise SpecError(f"{where}: expected a mapping")
@@ -26,22 +31,29 @@ def _mapping(value, where: str, allowed: set) -> dict:
     return value
 
 
-def _text(value, where: str) -> str:
+def _text(value: object, where: str) -> str:
     """Returns `value` if it is a string, else raises `SpecError`."""
     if not isinstance(value, str):
         raise SpecError(f"{where}: expected text")
     return value
 
 
-def _exactly_one(section: str, mapping: dict, keys: tuple) -> tuple:
-    """Returns the (key, value) of the one key from `keys` present in `mapping`; raises `SpecError` otherwise."""
+class Choice(NamedTuple):
+    """The one key present out of several allowed ones, and its value."""
+
+    key: str
+    value: object
+
+
+def _exactly_one(section: str, mapping: YamlMapping, keys: Sequence[str]) -> Choice:
+    """Returns the one key from `keys` present in `mapping` with its value; raises `SpecError` otherwise."""
     present = [key for key in keys if key in mapping]
     if len(present) != 1:
         raise SpecError(f"{section}: give exactly one of {', '.join(keys)}")
-    return present[0], mapping[present[0]]
+    return Choice(present[0], mapping[present[0]])
 
 
-def _check_c(compile_it, where: str) -> None:
+def _check_c(compile_it: Callable[[], object], where: str) -> None:
     """Runs `compile_it`, turning a csearch error into a `SpecError` that names `where`."""
     try:
         compile_it()
@@ -49,14 +61,14 @@ def _check_c(compile_it, where: str) -> None:
         raise SpecError(f"{where}: {error}") from error
 
 
-def _source(data: dict, base: Path) -> Source:
+def _source(data: YamlMapping, base: Path) -> Source:
     section = _mapping(data.get("source", {}), "source", {"filepath", "embedded"})
     key, value = _exactly_one("source", section, ("filepath", "embedded"))
     value = _text(value, f"source.{key}")
     return Source.file(base / value) if key == "filepath" else Source.embedded(value)
 
 
-def _pattern(data: dict) -> ExprPattern | StatementPattern:
+def _pattern(data: YamlMapping) -> ExprPattern | StatementPattern:
     section = _mapping(data.get("pattern", {}), "pattern", {"expression", "statement"})
     key, value = _exactly_one("pattern", section, ("expression", "statement"))
     value = _text(value, f"pattern.{key}")
@@ -65,12 +77,12 @@ def _pattern(data: dict) -> ExprPattern | StatementPattern:
     return pattern
 
 
-def _limits(data: dict) -> Limits:
+def _limits(data: YamlMapping) -> Limits:
     section = _mapping(data.get("config", {}), "config", _CONFIG)
     return Limits(**{key.replace("-", "_"): value for key, value in section.items()})
 
 
-def _rule(item, index: int) -> Rule:
+def _rule(item: object, index: int) -> Rule:
     where = f"rules[{index}]"
     fields = _mapping(item, where, _RULE)
     for key in ("name", "lhs", "rhs"):
@@ -82,14 +94,14 @@ def _rule(item, index: int) -> Rule:
         if key in fields
     }
     for side in ("lhs", "rhs"):
-        _check_c(lambda side=side: compile_expr(texts[side], wildcards=False), f"{where}.{side}")
+        _check_c(partial(compile_expr, texts[side], wildcards=False), f"{where}.{side}")
     when = fields.get("when")
     if when is not None and not isinstance(when, dict):
         raise SpecError(f"{where}.when: expected a mapping")
-    return Rule(when=when, **texts)
+    return Rule(when=cast(When | None, when), **texts)
 
 
-def _rules(data: dict) -> tuple:
+def _rules(data: YamlMapping) -> tuple[Rule, ...]:
     items = data.get("rules", [])
     if not isinstance(items, list):
         raise SpecError("rules: expected a list")

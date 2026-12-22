@@ -1,17 +1,23 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any, cast
 
 from ._native import CodeBase, PatternError, SaturationReport
 from .patterns import ExprPattern, Pattern, StatementPattern
 from .results import Match, StatementMatch
 from .rules import Rule, load_rules
+from .types import NativeRule, Skipped
+
+type RulesInput = str | Path | Rule | NativeRule | Iterable[Rule | NativeRule]
+"""What `Searcher.add_rules` takes: a rule file, one rule, or several rules."""
 
 
 class Searcher:
     """A C source loaded for pattern search, with rewrite rules and saturation."""
 
-    def __init__(self, source: str, code_base: CodeBase):
+    def __init__(self, source: str, code_base: CodeBase) -> None:
         self._source = source
         self._code_base = code_base
 
@@ -42,41 +48,44 @@ class Searcher:
         return self._code_base.seen
 
     @property
-    def skipped(self) -> list:
-        """The (name, error text) of every item left out of the search."""
-        return self._code_base.skipped
+    def skipped(self) -> list[Skipped]:
+        """Every item left out of the search, with the reason."""
+        return [Skipped(*item) for item in self._code_base.skipped]
 
     @property
     def rule_count(self) -> int:
         """The number of rules added so far."""
         return self._code_base.rule_count
 
-    def add_rules(self, rules) -> None:
+    def add_rules(self, rules: RulesInput) -> None:
         """Adds rules given as a path, a `Rule`, a native dict, or an iterable of `Rule` and dict."""
         if isinstance(rules, (str, Path)):
             natives = load_rules(rules)
+        elif isinstance(rules, Rule):
+            natives = [rules.to_native()]
+        elif isinstance(rules, Mapping):
+            natives = [cast(NativeRule, rules)]
         else:
-            items = [rules] if isinstance(rules, (Rule, dict)) else list(rules)
-            natives = [item.to_native() if isinstance(item, Rule) else item for item in items]
+            natives = [item.to_native() if isinstance(item, Rule) else item for item in rules]
         self._code_base.add_rules(natives)
 
     def saturate(self, node_limit: int = 100_000, iter_limit: int = 30, time_limit: float = 60.0) -> SaturationReport:
         """Applies the rules added so far until nothing new appears or a limit is reached."""
         return self._code_base.saturate(node_limit, iter_limit, time_limit)
 
-    def search(self, pattern: "str | ExprPattern") -> list[Match]:
+    def search(self, pattern: str | ExprPattern) -> list[Match]:
         """Finds every place a C expression pattern matches."""
         native = self._code_base.search_expr(self._pattern(pattern, ExprPattern).compile())
         return [Match.from_native(self._source, m) for m in native]
 
-    def search_stmts(self, pattern: "str | StatementPattern") -> list[StatementMatch]:
+    def search_stmts(self, pattern: str | StatementPattern) -> list[StatementMatch]:
         """Finds every body whose statements match a C statement-list pattern."""
         tokens = self._pattern(pattern, StatementPattern).compile()
         native = self._code_base.search_statements(tokens)
         return [StatementMatch.from_native(self._source, m, tokens) for m in native]
 
     @staticmethod
-    def _pattern(pattern: "str | Pattern", kind: type) -> Pattern:
+    def _pattern[P: Pattern[Any]](pattern: str | P, kind: type[P]) -> P:
         """Returns `pattern` as an object of class `kind`, compiling text as that kind."""
         if isinstance(pattern, str):
             return kind(pattern)

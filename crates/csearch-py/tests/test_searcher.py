@@ -110,3 +110,10 @@ def test_the_wrong_pattern_kind_is_a_pattern_error():
         s.search(StatementPattern("?l = ?r;"))
     with pytest.raises(csearch.PatternError, match="statement"):
         s.search_stmts(ExprPattern("?a + ?b"))
+
+
+def test_a_skipped_item_has_a_name_and_an_error():
+    [skipped] = Searcher.from_source("int g() { goto end; end: return 1; }").skipped
+    assert skipped.name == "g" and skipped.error
+    name, error = skipped
+    assert (name, error) == (skipped.name, skipped.error)
