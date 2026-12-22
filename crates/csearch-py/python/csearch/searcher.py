@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from functools import singledispatch
 from pathlib import Path
 from typing import Any, cast
 
@@ -12,6 +13,31 @@ from .types import NativeRule, Skipped
 
 type RulesInput = str | Path | Rule | NativeRule | Iterable[Rule | NativeRule]
 """What `Searcher.add_rules` takes: a rule file, one rule, or several rules."""
+
+
+@singledispatch
+def process_rules(rules: RulesInput) -> list[NativeRule]:
+    raise NotImplementedError(f"Cannot process rules of type: {type(rules)}")
+
+
+@process_rules.register
+def _process_path_rules(rules: str | Path) -> list[NativeRule]:
+    return load_rules(rules)
+
+
+@process_rules.register
+def _(rules: Rule) -> list[NativeRule]:
+    return [rules.to_native()]
+
+
+@process_rules.register(Mapping)
+def _process_mapping_rules(rules: Mapping[str, Any]) -> list[NativeRule]:
+    return [cast(NativeRule, rules)]
+
+
+@process_rules.register(Iterable)
+def _process_iterable_rules(rules: Iterable[Rule | NativeRule]) -> list[NativeRule]:
+    return [item.to_native() if isinstance(item, Rule) else item for item in rules]
 
 
 class Searcher:
@@ -59,36 +85,41 @@ class Searcher:
 
     def add_rules(self, rules: RulesInput) -> None:
         """Adds rules given as a path, a `Rule`, a native dict, or an iterable of `Rule` and dict."""
-        if isinstance(rules, (str, Path)):
-            natives = load_rules(rules)
-        elif isinstance(rules, Rule):
-            natives = [rules.to_native()]
-        elif isinstance(rules, Mapping):
-            natives = [cast(NativeRule, rules)]
-        else:
-            natives = [item.to_native() if isinstance(item, Rule) else item for item in rules]
+        natives = process_rules(rules)
+
         self._code_base.add_rules(natives)
 
-    def saturate(self, node_limit: int = 100_000, iter_limit: int = 30, time_limit: float = 60.0) -> SaturationReport:
+    def saturate(
+        self, node_limit: int = 100_000, iter_limit: int = 30, time_limit: float = 60.0
+    ) -> SaturationReport:
         """Applies the rules added so far until nothing new appears or a limit is reached."""
         return self._code_base.saturate(node_limit, iter_limit, time_limit)
 
     def search(self, pattern: str | ExprPattern) -> list[Match]:
         """Finds every place a C expression pattern matches."""
-        native = self._code_base.search_expr(self._pattern(pattern, ExprPattern).compile())
+        native = self._code_base.search_expr(
+            self._pattern(pattern, ExprPattern).compile()
+        )
+
         return [Match.from_native(self._source, m) for m in native]
 
     def search_stmts(self, pattern: str | StatementPattern) -> list[StatementMatch]:
         """Finds every body whose statements match a C statement-list pattern."""
         tokens = self._pattern(pattern, StatementPattern).compile()
         native = self._code_base.search_statements(tokens)
+
         return [StatementMatch.from_native(self._source, m, tokens) for m in native]
 
     @staticmethod
     def _pattern[P: Pattern[Any]](pattern: str | P, kind: type[P]) -> P:
         """Returns `pattern` as an object of class `kind`, compiling text as that kind."""
+
         if isinstance(pattern, str):
             return kind(pattern)
+
         if not isinstance(pattern, kind):
-            raise PatternError(f"wrong pattern kind: expected a pattern of kind {kind.noun}")
+            raise PatternError(
+                f"wrong pattern kind: expected a pattern of kind {kind.noun}"
+            )
+
         return pattern

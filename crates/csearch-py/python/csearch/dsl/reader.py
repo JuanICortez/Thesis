@@ -176,11 +176,11 @@ def _where(location: tuple[int | str, ...]) -> str:
     return where
 
 
-def _spec_error(error: ValidationError) -> SpecError:
-    """Turns the first problem Pydantic found into a `SpecError` that starts with its location."""
+def _spec_error(error: ValidationError, path: Path) -> SpecError:
+    """Turns the first problem Pydantic found into a `SpecError` that starts with its location, or the file when it has none."""
     first = error.errors(include_url=False)[0]
     message = first["msg"].removeprefix("Value error, ")
-    return SpecError(f"{_where(first['loc'])}: {message}")
+    return SpecError(f"{_where(first['loc']) or path.absolute()}: {message}")
 
 
 def _read_yaml(path: Path) -> Any:
@@ -205,6 +205,6 @@ def read_spec(path: str | Path) -> SearchSpec:
     try:
         spec_file = SpecFile.model_validate(_read_yaml(path))
     except ValidationError as error:
-        raise _spec_error(error) from error
+        raise _spec_error(error, path) from error
 
     return spec_file.to_spec(path.resolve().parent)
