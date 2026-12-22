@@ -1,0 +1,52 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..searcher import Searcher
+from .errors import SpecError
+
+
+def _check_limit(key: str, value, kind: type) -> None:
+    """Raises `SpecError` unless `value` is a non-negative number of `kind` (a bool never is)."""
+    valid = isinstance(value, (int, float) if kind is float else int) and not isinstance(value, bool)
+    if not valid or not value >= 0:
+        raise SpecError(f"config.{key}: must be a non-negative number")
+
+
+@dataclass(frozen=True)
+class Limits:
+    """The saturation limits of a run."""
+
+    node_limit: int = 100_000
+    iter_limit: int = 30
+    time_limit: float = 60.0
+
+    def __post_init__(self):
+        _check_limit("node-limit", self.node_limit, int)
+        _check_limit("iter-limit", self.iter_limit, int)
+        _check_limit("time-limit", self.time_limit, float)
+        object.__setattr__(self, "time_limit", float(self.time_limit))
+
+
+@dataclass(frozen=True)
+class Source:
+    """Where the C code comes from: a file or text given inline."""
+
+    path: Path | None = None
+    text: str | None = None
+
+    @classmethod
+    def file(cls, path: "str | os.PathLike") -> "Source":
+        """A source read from the UTF-8 file at `path`."""
+        return cls(path=Path(path))
+
+    @classmethod
+    def embedded(cls, text: str) -> "Source":
+        """A source given as text."""
+        return cls(text=text)
+
+    def load(self) -> Searcher:
+        """Loads the source into a `Searcher`."""
+        if self.path is not None:
+            return Searcher.from_file(self.path)
+        return Searcher.from_source(self.text)
