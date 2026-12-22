@@ -11,12 +11,23 @@ class Span:
     column: int
     text: str
 
+    @classmethod
+    def from_offsets(cls, src: str, start: int, end: int) -> "Span":
+        """Builds the span of `src` between two character offsets."""
+        line_start = src.rfind("\n", 0, start) + 1
+        return cls(start, end, src.count("\n", 0, start) + 1, start - line_start + 1, src[start:end])
+
 
 @dataclass(frozen=True)
 class Match:
     """An expression match: every place the matched shape occurs."""
 
     spans: list[Span]
+
+    @classmethod
+    def from_native(cls, src: str, native) -> "Match":
+        """Converts a native expression match."""
+        return cls([Span.from_offsets(src, start, end) for start, end in native.spans])
 
 
 @dataclass(frozen=True)
@@ -30,36 +41,10 @@ class StatementMatch:
         """Every span of every element, in pattern order."""
         return [span for element in self.elements for span in element]
 
-
-def make_spans(src: str, pairs: list[tuple[int, int]]) -> list[Span]:
-    """Builds a `Span` for each (start, end) character-offset pair of `src`."""
-    spans = []
-    for start, end in pairs:
-        line_start = src.rfind("\n", 0, start) + 1
-        spans.append(
-            Span(
-                start,
-                end,
-                src.count("\n", 0, start) + 1,
-                start - line_start + 1,
-                src[start:end],
-            )
-        )
-    return spans
-
-
-def make_match(src: str, native) -> Match:
-    """Converts a native expression match into a `Match`."""
-    return Match(make_spans(src, native.spans))
-
-
-def make_statement_match(
-    src: str, native, tokens: list | None = None
-) -> StatementMatch:
-    """Converts a native statement match; with the pattern `tokens`, each `...` gets an empty element."""
-    elements = iter(native.spans)
-    if tokens is None:
-        return StatementMatch([make_spans(src, element) for element in elements])
-    return StatementMatch(
-        [[] if token == "..." else make_spans(src, next(elements)) for token in tokens]
-    )
+    @classmethod
+    def from_native(cls, src: str, native, tokens: list | None = None) -> "StatementMatch":
+        """Converts a native statement match; with the pattern `tokens`, each `...` gets an empty element."""
+        converted = ([Span.from_offsets(src, start, end) for start, end in element] for element in native.spans)
+        if tokens is None:
+            return cls(list(converted))
+        return cls([[] if token == "..." else next(converted) for token in tokens])

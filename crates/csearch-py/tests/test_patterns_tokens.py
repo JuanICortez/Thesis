@@ -1,7 +1,12 @@
 import pytest
 
 import csearch
-from csearch.patterns import substitute
+from csearch.patterns import ExprPattern, StatementPattern
+
+
+def substitute(text, allow_ellipsis):
+    """Returns the plain-C rewrite of `text` as the matching pattern class makes it."""
+    return (StatementPattern if allow_ellipsis else ExprPattern)(text).rewritten
 
 
 def test_a_wildcard_becomes_a_reserved_identifier():

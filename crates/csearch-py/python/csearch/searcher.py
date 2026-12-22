@@ -2,7 +2,7 @@ import os
 
 from ._native import CodeBase, SaturationReport
 from .patterns import compile_expr, compile_stmts
-from .results import Match, StatementMatch, make_match, make_statement_match
+from .results import Match, StatementMatch
 from .rules import Rule, load_rules
 
 
@@ -65,10 +65,10 @@ class Searcher:
     def search(self, pattern: str) -> list[Match]:
         """Finds every place a C expression pattern matches."""
         native = self._code_base.search_expr(compile_expr(pattern))
-        return [make_match(self._source, m) for m in native]
+        return [Match.from_native(self._source, m) for m in native]
 
     def search_stmts(self, pattern: str) -> list[StatementMatch]:
         """Finds every body whose statements match a C statement-list pattern."""
         tokens = compile_stmts(pattern)
         native = self._code_base.search_statements(tokens)
-        return [make_statement_match(self._source, m, tokens) for m in native]
+        return [StatementMatch.from_native(self._source, m, tokens) for m in native]
