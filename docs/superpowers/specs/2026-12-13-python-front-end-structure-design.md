@@ -92,13 +92,14 @@ keeps one span list per pattern element (exact shape left to the builder).
   `patterns.py`, so a rule side and a search pattern behave identically.
 - Names must be unique across the `Searcher`; the Rust side enforces it.
 
-### DSL form: OPEN
+### DSL form: A (decided 2026-12-22)
 
-Three candidates were laid out (2026-12-13): **A** C sides with `?x` variables
-(Juan's preference, pending his director), **B** S-expression sides in YAML,
-**C** rules only built from Python code. To settle with the director: variable
-marker (`?x`), whether an `sexpr:` escape hatch is allowed, how conditions are
-written (`nonzero(x)`), and that sides are expressions only.
+Juan chose **A**: C sides with `?x` variables, compiled through `patterns.py`.
+Considered and not chosen: **B** S-expression sides in YAML, **C** rules built only
+from Python code. First build: `Rule` objects and `.json` rule files; `dsl/` stays an
+empty stub and PyYAML is not a dependency yet. Still open for the DSL file syntax:
+whether an `sexpr:` escape hatch is allowed and how conditions are written
+(`nonzero(x)`).
 
 ## CLI (cli.py)
 
@@ -125,7 +126,7 @@ as the Rust CLI for the same source (adapted to C-style patterns).
 ## Left to the builder
 
 `Match` and statement-match exact fields, `__repr__`s, `.pyi` stubs, CLI help text,
-how `...` is detected when it appears inside a string or comment in a pattern.
+how `...` is detected when it appears inside a string in a pattern.
 
 ## Pinned after the builder check
 
@@ -146,7 +147,7 @@ Answered by the code or earlier decisions:
 Mine (change any of them):
 
 - **Pattern tokenizer.** `patterns.py` is a small C-aware tokenizer, not a regex over
-  the whole text: it skips comments and string and character literals, treats `_` as a
+  the whole text: it skips string and character literals (comments in patterns are not supported, Juan 2026-12-22), treats `_` as a
   wildcard only when it is a whole identifier (`_x`, `a_` are ordinary identifiers),
   and treats `?` followed directly by an identifier as a variable. The ternary
   operator cannot be a pattern anyway (the language has no conditional node).
