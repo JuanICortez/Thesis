@@ -1,7 +1,9 @@
-import os
+from __future__ import annotations
 
-from ._native import CodeBase, SaturationReport
-from .patterns import compile_expr, compile_stmts
+from pathlib import Path
+
+from ._native import CodeBase, PatternError, SaturationReport
+from .patterns import ExprPattern, Pattern, StatementPattern
 from .results import Match, StatementMatch
 from .rules import Rule, load_rules
 
@@ -14,12 +16,12 @@ class Searcher:
         self._code_base = code_base
 
     @classmethod
-    def from_source(cls, source: str) -> "Searcher":
+    def from_source(cls, source: str) -> Searcher:
         """Loads C source text."""
         return cls(source, CodeBase.from_source(source))
 
     @classmethod
-    def from_file(cls, path: "str | os.PathLike") -> "Searcher":
+    def from_file(cls, path: str | Path) -> Searcher:
         """Loads the UTF-8 C file at `path`."""
         with open(path, encoding="utf-8", newline="") as file:
             return cls.from_source(file.read())
@@ -51,7 +53,7 @@ class Searcher:
 
     def add_rules(self, rules) -> None:
         """Adds rules given as a path, a `Rule`, a native dict, or an iterable of `Rule` and dict."""
-        if isinstance(rules, (str, os.PathLike)):
+        if isinstance(rules, (str, Path)):
             natives = load_rules(rules)
         else:
             items = [rules] if isinstance(rules, (Rule, dict)) else list(rules)
@@ -62,13 +64,22 @@ class Searcher:
         """Applies the rules added so far until nothing new appears or a limit is reached."""
         return self._code_base.saturate(node_limit, iter_limit, time_limit)
 
-    def search(self, pattern: str) -> list[Match]:
+    def search(self, pattern: "str | ExprPattern") -> list[Match]:
         """Finds every place a C expression pattern matches."""
-        native = self._code_base.search_expr(compile_expr(pattern))
+        native = self._code_base.search_expr(self._pattern(pattern, ExprPattern).compile())
         return [Match.from_native(self._source, m) for m in native]
 
-    def search_stmts(self, pattern: str) -> list[StatementMatch]:
+    def search_stmts(self, pattern: "str | StatementPattern") -> list[StatementMatch]:
         """Finds every body whose statements match a C statement-list pattern."""
-        tokens = compile_stmts(pattern)
+        tokens = self._pattern(pattern, StatementPattern).compile()
         native = self._code_base.search_statements(tokens)
         return [StatementMatch.from_native(self._source, m, tokens) for m in native]
+
+    @staticmethod
+    def _pattern(pattern: "str | Pattern", kind: type) -> Pattern:
+        """Returns `pattern` as an object of class `kind`, compiling text as that kind."""
+        if isinstance(pattern, str):
+            return kind(pattern)
+        if not isinstance(pattern, kind):
+            raise PatternError(f"wrong pattern kind: expected a pattern of kind {kind.noun}")
+        return pattern

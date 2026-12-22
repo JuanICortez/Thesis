@@ -33,21 +33,25 @@ class _Rewriter:
     def rewrite(self, text: str) -> str:
         """Returns `text` as plain C that the Rust compiler accepts."""
         if PREFIX in text:
-            raise PatternError(f"a pattern may not contain the reserved prefix {PREFIX!r}")
+            raise PatternError(f"A pattern may not contain the reserved prefix {PREFIX!r}")
         if not text.strip():
-            raise PatternError("the pattern is empty")
+            raise PatternError("The pattern is empty")
         return _TOKEN.sub(self._replace, text)
 
-    def _replace(self, match: "re.Match[str]") -> str:
+    def _replace(self, match: re.Match[str]) -> str:
         kind = match.lastgroup
+        
         if kind == "unterminated":
-            raise PatternError(f"missing closing quote ({match.group()})")
+            raise PatternError(f"Missing closing quote ({match.group()})")
+        
         if kind == "ellipsis":
             if not self._allow_ellipsis:
                 raise PatternError("`...` is only allowed in a statement pattern")
             return ELLIPSIS + "();"
+        
         if kind == "word" and match.group() == "_":
             return f"{WILDCARD}{next(self._wildcards)}"
+        
         return match.group(kind)
 
 
@@ -55,6 +59,7 @@ class Pattern(ABC):
     """A C fragment with `_`, `?name` and (in statement patterns) `...` holes."""
 
     allows_ellipsis: ClassVar[bool]
+    noun: ClassVar[str]
 
     def __init__(self, text: str, *, wildcards: bool = True):
         self.text = text
@@ -64,8 +69,10 @@ class Pattern(ABC):
     def rewritten(self) -> str:
         """The pattern as plain C, holes replaced by reserved identifiers."""
         rewritten = _Rewriter(self.allows_ellipsis).rewrite(self.text)
+        
         if not self.wildcards and WILDCARD in rewritten:
             raise PatternError("`_` is not allowed here; name the variable with `?name`")
+        
         return rewritten
 
     @abstractmethod
@@ -76,10 +83,12 @@ class Pattern(ABC):
     def _restore(compiled) -> list[str]:
         """Turns the slots and the ellipsis marker in compiled items back into `?name` and `...`."""
         restored = []
+        
         for item in compiled.items:
             for slot, identifier in compiled.binders:
                 item = item.replace(f"(var {slot})", f"?{identifier}")
             restored.append(item.replace(f"(call {ELLIPSIS})", "..."))
+        
         return restored
 
 
@@ -87,6 +96,7 @@ class ExprPattern(Pattern):
     """A C expression pattern, searched with `search_expr`."""
 
     allows_ellipsis = False
+    noun = "expression"
 
     def compile(self) -> str:
         """Returns the S-expression for `search_expr`."""
@@ -97,6 +107,7 @@ class StatementPattern(Pattern):
     """A C statement-list pattern, searched with `search_statements`."""
 
     allows_ellipsis = True
+    noun = "statement"
 
     def compile(self) -> list[str]:
         """Returns the tokens for `search_statements`; each `...` is the token `"..."`."""

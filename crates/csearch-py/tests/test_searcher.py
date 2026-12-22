@@ -3,6 +3,7 @@ import json
 import pytest
 
 import csearch
+from csearch.patterns import ExprPattern, StatementPattern
 from csearch.rules import Rule
 from csearch.searcher import Searcher
 
@@ -91,3 +92,21 @@ def test_from_file_keeps_crlf_so_offsets_index_the_real_file(tmp_path):
     [match] = Searcher.from_file(path).search("?a + ?b")
     span = match.spans[0]
     assert raw.decode()[span.start:span.end] == "a + b" and span.line == 2
+
+
+def test_search_accepts_an_expression_pattern_object():
+    s = Searcher.from_source(SAMPLE)
+    assert s.search(ExprPattern("?a + ?b")) == s.search("?a + ?b")
+
+
+def test_search_stmts_accepts_a_statement_pattern_object():
+    s = Searcher.from_source(SAMPLE)
+    assert s.search_stmts(StatementPattern("?l = ?r; ...")) == s.search_stmts("?l = ?r; ...")
+
+
+def test_the_wrong_pattern_kind_is_a_pattern_error():
+    s = Searcher.from_source(SAMPLE)
+    with pytest.raises(csearch.PatternError, match="expression"):
+        s.search(StatementPattern("?l = ?r;"))
+    with pytest.raises(csearch.PatternError, match="statement"):
+        s.search_stmts(ExprPattern("?a + ?b"))

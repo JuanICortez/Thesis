@@ -15,7 +15,14 @@ class Span:
     def from_offsets(cls, src: str, start: int, end: int) -> "Span":
         """Builds the span of `src` between two character offsets."""
         line_start = src.rfind("\n", 0, start) + 1
-        return cls(start, end, src.count("\n", 0, start) + 1, start - line_start + 1, src[start:end])
+
+        return cls(
+            start,
+            end,
+            src.count("\n", 0, start) + 1,
+            start - line_start + 1,
+            src[start:end],
+        )
 
 
 @dataclass(frozen=True)
@@ -42,9 +49,14 @@ class StatementMatch:
         return [span for element in self.elements for span in element]
 
     @classmethod
-    def from_native(cls, src: str, native, tokens: list | None = None) -> "StatementMatch":
+    def from_native(
+        cls, src: str, native, tokens: list | None = None
+    ) -> "StatementMatch":
         """Converts a native statement match; with the pattern `tokens`, each `...` gets an empty element."""
-        converted = ([Span.from_offsets(src, start, end) for start, end in element] for element in native.spans)
+        converted = (
+            [Span.from_offsets(src, start, end) for start, end in element]
+            for element in native.spans
+        )
         if tokens is None:
             return cls(list(converted))
         return cls([[] if token == "..." else next(converted) for token in tokens])
