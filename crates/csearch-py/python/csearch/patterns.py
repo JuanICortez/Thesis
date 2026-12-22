@@ -1,6 +1,6 @@
 import re
 
-from ._native import PatternError
+from ._native import PatternError, compile_expr_pattern, compile_stmts_pattern
 
 PREFIX = "__csearch_"
 WILDCARD = PREFIX + "w"
@@ -64,3 +64,28 @@ def substitute(text: str, allow_ellipsis: bool) -> str:
             out.append(text[i])
             i += 1
     return "".join(out)
+
+
+def _restore(compiled, items: list[str]) -> list[str]:
+    """Turns the slots and the ellipsis marker in compiled items back into `?name` and `...`."""
+    restored = []
+    for item in items:
+        for slot, identifier in compiled.binders:
+            item = item.replace(f"(var {slot})", f"?{identifier}")
+        restored.append(item.replace(f"(call {ELLIPSIS})", "..."))
+    return restored
+
+
+def compile_expr(text: str, *, wildcards: bool = True) -> str:
+    """Compiles a C expression with `_` and `?name` holes into an S-expression for `search_expr`."""
+    rewritten = substitute(text, False)
+    if not wildcards and WILDCARD in rewritten:
+        raise PatternError("`_` is not allowed here; name the variable with `?name`")
+    compiled = compile_expr_pattern(rewritten)
+    return _restore(compiled, compiled.items)[0]
+
+
+def compile_stmts(text: str) -> list[str]:
+    """Compiles C statements with `_`, `?name` and `...` holes into the tokens for `search_statements`."""
+    compiled = compile_stmts_pattern(substitute(text, True))
+    return _restore(compiled, compiled.items)
