@@ -1,0 +1,70 @@
+import json
+
+import pytest
+
+import csearch
+from csearch.rules import Rule
+from csearch.searcher import Searcher
+
+SAMPLE = "int f(int a, int b) {\n    int c;\n    c = a + b;\n    return c;\n}\n"
+MUL = "int f(int x) {\n    return x * 2;\n}\n"
+MUL_TWO = Rule("mul-two", "?a * 2", "?a + ?a")
+
+
+def test_an_expression_search_returns_spans_with_line_and_text():
+    [match] = Searcher.from_source(SAMPLE).search("?a + ?b")
+    [span] = match.spans
+    assert (span.text, span.line) == ("a + b", 3)
+
+
+def test_a_statement_search_finds_the_assignment():
+    matches = Searcher.from_source(SAMPLE).search_stmts("?l = ?r; ...")
+    assert "c = a + b" in [s.text for m in matches for s in m.spans]
+
+
+def test_a_rule_object_makes_the_other_form_searchable_after_saturation():
+    s = Searcher.from_source(MUL)
+    assert s.search("?a + ?b") == []
+    s.add_rules(MUL_TWO)
+    assert s.saturate().stop_reason == "saturated"
+    assert [m.spans[0].text for m in s.search("?a + ?b")] == ["x * 2"]
+    assert s.rule_count == 1
+
+
+def test_dicts_and_json_paths_work_like_rule_objects(tmp_path):
+    native = MUL_TWO.to_native()
+    path = tmp_path / "rules.json"
+    path.write_text(json.dumps([native]))
+    for rules in ([native], path, [MUL_TWO]):
+        s = Searcher.from_source(MUL)
+        s.add_rules(rules)
+        s.saturate()
+        assert [m.spans[0].text for m in s.search("?a + ?b")] == ["x * 2"]
+
+
+def test_from_file_reads_a_utf8_source(tmp_path):
+    path = tmp_path / "f.c"
+    path.write_text("int f(int a) { /* é */ return a + 2; }", encoding="utf-8")
+    [match] = Searcher.from_file(path).search("?a + 2")
+    assert match.spans[0].text == "a + 2" and match.spans[0].column == 31
+
+
+def test_a_missing_file_is_an_os_error(tmp_path):
+    with pytest.raises(OSError):
+        Searcher.from_file(tmp_path / "nope.c")
+
+
+def test_a_source_whose_functions_are_all_skipped_has_no_matches():
+    s = Searcher.from_source("int g() { goto end; end: return 1; }")
+    assert (s.lowered, s.seen) == (0, 1)
+    assert s.search("_ + _") == [] and s.search_stmts("...") == []
+
+
+def test_an_ellipsis_in_an_expression_search_is_a_pattern_error():
+    with pytest.raises(csearch.PatternError):
+        Searcher.from_source(SAMPLE).search("...")
+
+
+def test_the_source_and_skipped_report_are_readable():
+    s = Searcher.from_source(SAMPLE)
+    assert s.source == SAMPLE and s.skipped == []
