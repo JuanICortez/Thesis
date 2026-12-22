@@ -131,7 +131,7 @@ fn a_long_comma_chain_reaches_a_fixed_point() {
 #[test]
 fn every_unbraced_body_is_braced() {
     let out = rewritten("int f(int n) { if (n) g(); else if (n > 1) h(); else k(); while (n) n--; do n++; while (n < 3); return 0; }");
-    assert!(out.contains("if (n) { g(); } else if (n > 1) { h(); } else { k(); }"), "{out}");
+    assert!(out.contains("if (n) { g(); } else { if (n > 1) { h(); } else { k(); } }"), "{out}");
     assert!(out.contains("while (n) { n = n - 1; }"), "{out}");
     assert!(out.contains("while (n < 3) { n = n + 1; }"), "{out}");
 }

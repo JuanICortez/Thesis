@@ -32,9 +32,4 @@ rule:
         - inside:
             kind: for_statement
             field: body
-    - not:
-        all:
-          - kind: if_statement
-          - inside:
-              kind: else_clause
 fix: "{ $S }"
