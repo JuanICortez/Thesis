@@ -2,6 +2,10 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .._native import SaturationReport
+from ..patterns import ExprPattern, StatementPattern
+from ..results import Span
+from ..rules import Rule
 from ..searcher import Searcher
 from .errors import SpecError
 
@@ -50,3 +54,36 @@ class Source:
         if self.path is not None:
             return Searcher.from_file(self.path)
         return Searcher.from_source(self.text)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """What a run produced: the loaded searcher, the span group of each match, the saturation report."""
+
+    searcher: Searcher
+    groups: list[list[Span]]
+    report: SaturationReport | None
+
+
+@dataclass(frozen=True)
+class SearchSpec:
+    """Everything one run needs: the source, the pattern, the rules and the saturation limits."""
+
+    source: Source
+    pattern: ExprPattern | StatementPattern
+    rules: tuple[Rule | str, ...] = ()
+    limits: Limits = Limits()
+
+    def run(self) -> Outcome:
+        """Loads the source, adds the rules, saturates if there are any, and searches."""
+        searcher = self.source.load()
+        report = None
+        if self.rules:
+            for rule in self.rules:
+                searcher.add_rules(rule)
+            report = searcher.saturate(self.limits.node_limit, self.limits.iter_limit, self.limits.time_limit)
+        if isinstance(self.pattern, StatementPattern):
+            matches = searcher.search_stmts(self.pattern)
+        else:
+            matches = searcher.search(self.pattern)
+        return Outcome(searcher, [match.spans for match in matches], report)
