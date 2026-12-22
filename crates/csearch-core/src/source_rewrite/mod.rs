@@ -228,12 +228,16 @@ mod tests {
     #[test]
     fn unsafe_increment_positions_are_left_alone() {
         for src in [
-            "int f(int i, int j) { if (i) i = j++; return i; }",
-            "int f(int i, int j) { while (i) i = ++j; return i; }",
             "int f(int *p, int i) { i = p[0]++; return i; }",
         ] {
             assert_eq!(rewrite_source(src).text, src);
         }
+    }
+
+    #[test]
+    fn an_increment_in_an_unbraced_body_is_hoisted_once_braced() {
+        let out = rewrite_source("int f(int i, int j) { if (i) i = j++; return i; }").text;
+        assert_eq!(out, "int f(int i, int j) { if (i) { i = j; j = j + 1; } return i; }");
     }
 
     #[test]

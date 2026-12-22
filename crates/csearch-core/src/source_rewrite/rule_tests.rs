@@ -24,9 +24,9 @@ fn a_comma_statement_splits_over_rounds() {
 }
 
 #[test]
-fn a_comma_statement_without_a_block_parent_is_left_alone() {
-    let src = "int f(int a, int b, int c) { if (c) a = 1, b = 2; return a; }";
-    assert_eq!(rewritten(src), src);
+fn a_comma_statement_in_an_unbraced_body_is_split_once_braced() {
+    let out = rewritten("int f(int a, int b, int c) { if (c) a = 1, b = 2; return a; }");
+    assert!(out.contains("if (c) { a = 1; b = 2; }"), "{out}");
 }
 
 #[test]
@@ -126,4 +126,12 @@ fn a_long_comma_chain_reaches_a_fixed_point() {
     let src = format!("int f(int a) {{ {chain}; return a; }}");
     assert!(rewrite_source(&src).reached_fixed_point);
     assert_eq!(lowered_functions(&src), 1);
+}
+
+#[test]
+fn every_unbraced_body_is_braced() {
+    let out = rewritten("int f(int n) { if (n) g(); else if (n > 1) h(); else k(); while (n) n--; do n++; while (n < 3); return 0; }");
+    assert!(out.contains("if (n) { g(); } else { if (n > 1) { h(); } else { k(); } }"), "{out}");
+    assert!(out.contains("while (n) { n = n - 1; }"), "{out}");
+    assert!(out.contains("while (n < 3) { n = n + 1; }"), "{out}");
 }
