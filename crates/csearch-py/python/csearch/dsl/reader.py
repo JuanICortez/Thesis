@@ -1,0 +1,105 @@
+from pathlib import Path
+
+import yaml
+
+from csearch.patterns import ExprPattern, StatementPattern
+from csearch.rules import Rule
+
+from .errors import SpecError
+from .spec import Limits, SearchSpec, Source
+
+_TOP = {"config", "source", "pattern", "rules"}
+_CONFIG = {"node-limit", "iter-limit", "time-limit"}
+_RULE = {"name", "lhs", "rhs", "when", "lhs_tag", "rhs_tag"}
+
+
+def _mapping(value, where: str, allowed: set) -> dict:
+    """Returns `value` if it is a mapping whose keys are all in `allowed`, else raises `SpecError`."""
+    if not isinstance(value, dict):
+        raise SpecError(f"{where}: expected a mapping")
+    for key in value:
+        if key not in allowed:
+            raise SpecError(
+                f"{where}.{key}: unknown key" if where else f"{key}: unknown key"
+            )
+    return value
+
+
+def _text(value, where: str) -> str:
+    """Returns `value` if it is a string, else raises `SpecError`."""
+    if not isinstance(value, str):
+        raise SpecError(f"{where}: expected text")
+    return value
+
+
+def _exactly_one(section: str, mapping: dict, keys: tuple) -> tuple:
+    """Returns the (key, value) of the one key from `keys` present in `mapping`; raises `SpecError` otherwise."""
+    present = [key for key in keys if key in mapping]
+
+    if len(present) > 1:
+        raise SpecError(f"More that one valid key in {section}")
+    elif len(present) < 1:
+        raise SpecError(f"Did not find valid key in {section}")
+
+    key = present[0]
+    return key, mapping[key]
+
+
+def _source(data: dict, base: Path) -> Source:
+    section = _mapping(data.get("source", {}), "source", {"filepath", "embedded"})
+    key, value = _exactly_one("source", section, ("filepath", "embedded"))
+    value = _text(value, f"source.{key}")
+    return Source.file(base / value) if key == "filepath" else Source.embedded(value)
+
+
+def _pattern(data: dict) -> ExprPattern | StatementPattern:
+    section = _mapping(data.get("pattern", {}), "pattern", {"expression", "statement"})
+    key, value = _exactly_one("pattern", section, ("expression", "statement"))
+    value = _text(value, f"pattern.{key}")
+    return ExprPattern(value) if key == "expression" else StatementPattern(value)
+
+
+def _limits(data: dict) -> Limits:
+    section = _mapping(data.get("config", {}), "config", _CONFIG)
+    return Limits(**{key.replace("-", "_"): value for key, value in section.items()})
+
+
+def _rule(item, index: int) -> Rule:
+    where = f"rules[{index}]"
+    fields = _mapping(item, where, _RULE)
+    for key in ("name", "lhs", "rhs"):
+        if key not in fields:
+            raise SpecError(f"{where}.{key}: required")
+    texts = {
+        key: _text(fields[key], f"{where}.{key}")
+        for key in ("name", "lhs", "rhs", "lhs_tag", "rhs_tag")
+        if key in fields
+    }
+    when = fields.get("when")
+    if when is not None and not isinstance(when, dict):
+        raise SpecError(f"{where}.when: expected a mapping")
+    return Rule(when=when, **texts)
+
+
+def _rules(data: dict) -> tuple:
+    items = data.get("rules", [])
+    if not isinstance(items, list):
+        raise SpecError("rules: expected a list")
+    return tuple(_rule(item, index) for index, item in enumerate(items))
+
+
+def read_spec(path: str | Path) -> SearchSpec:
+    """Reads and validates the YAML file at `path` into a `SearchSpec`."""
+    path = Path(path)
+    try:
+        with path.open(encoding="utf-8") as file:
+            data = yaml.safe_load(file)
+    except OSError as error:
+        raise SpecError(f"{path.absolute()}: {error.strerror}") from error
+    except yaml.YAMLError as error:
+        raise SpecError(f"{path.absolute()}: invalid YAML: {error}") from error
+    if not isinstance(data, dict):
+        raise SpecError(f"{path.absolute()}: expected a mapping at the top level")
+    _mapping(data, "", _TOP)
+    base = Path(path).resolve().parent
+    return SearchSpec(_source(data, base), _pattern(data), _rules(data), _limits(data))

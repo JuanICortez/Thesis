@@ -1,0 +1,13 @@
+config:
+  iter-limit: 30
+source:
+  embedded: |
+    int f(int x) {
+        return x * 2;
+    }
+pattern:
+  expression: "?a + ?b"
+rules:
+  - name: mul-two
+    lhs: "?a * 2"
+    rhs: "?a + ?a"

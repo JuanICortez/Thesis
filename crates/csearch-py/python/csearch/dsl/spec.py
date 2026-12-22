@@ -87,3 +87,10 @@ class SearchSpec:
         else:
             matches = searcher.search(self.pattern)
         return Outcome(searcher, [match.spans for match in matches], report)
+
+    @classmethod
+    def from_yaml(cls, path: "str | os.PathLike") -> "SearchSpec":
+        """Reads a spec from the YAML file at `path`."""
+        from .reader import read_spec
+
+        return read_spec(path)
