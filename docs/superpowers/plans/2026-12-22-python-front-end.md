@@ -6,13 +6,13 @@
 
 **Architecture:** Python modules over the existing `csearch._native` bindings: `patterns.py` turns C-with-holes into the S-expressions Rust searches, `rules.py` holds `Rule` (C sides) and `load_rules`, `searcher.py` owns a `CodeBase`, `results.py` turns character offsets into line, column and text, `cli.py` prints the Rust CLI's output. The rule-file DSL is a stub (`dsl/`).
 
-**Tech Stack:** Python >= 3.9, pytest, maturin (existing), argparse. No PyYAML yet.
+**Tech Stack:** Python >= 3.12, pytest, maturin (existing), argparse. No PyYAML yet.
 
 **Spec:** `docs/superpowers/specs/2026-12-13-python-front-end-structure-design.md` (DSL form A decided 2026-12-22).
 
 ## Global Constraints
 
-- Python 3.9 and later (abi3 floor); standard library only outside `dsl/`.
+- Python 3.12 and later (abi3 floor, raised from 3.9 on 2026-12-22); standard library only outside `dsl/`.
 - No surface syntax and no pipeline stage re-implemented in Python: patterns reach Rust only through `compile_expr_pattern` / `compile_stmts_pattern`.
 - Single-threaded; `CodeBase` is unsendable.
 - User errors surface as `csearch.CSearchError` subclasses; the CLI prints `error: <message>` to stderr and exits 1, never a traceback.

@@ -112,7 +112,7 @@ whether an `sexpr:` escape hatch is allowed and how conditions are written
 
 ## Constraints (mine unless marked)
 
-- Python 3.9 and later (the bindings' abi3 floor). PyYAML only inside `dsl/`.
+- Python 3.12 and later (the bindings' abi3 floor, raised from 3.9 on 2026-12-22). PyYAML only inside `dsl/`.
 - Single-threaded. Errors surface as `csearch.CSearchError` subclasses; the CLI
   prints the message and exits non-zero, never a traceback for a user error.
 - Known accepted limits: very deep nesting crashes, large functions load slowly.
