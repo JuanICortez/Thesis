@@ -3,10 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .._native import RuleError
+from csearch._native import RuleError
 
 if TYPE_CHECKING:
-    from ..rules import Rule
+    from csearch.rules import Rule
 
 
 def load(path: str | Path) -> list[Rule]:

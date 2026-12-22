@@ -1,23 +1,31 @@
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 
-from .._native import SaturationReport
-from ..patterns import ExprPattern, StatementPattern
-from ..results import Span
-from ..rules import Rule
-from ..searcher import Searcher
-from .errors import SpecError
+from csearch._native import SaturationReport
+from csearch.patterns import ExprPattern, StatementPattern
+from csearch.results import Span
+from csearch.rules import Rule
+from csearch.searcher import Searcher
 
+from .errors import SpecError
 
 LIMIT_MAX = 2**63 - 1
 
 
-def _check_limit(key: str, value: object, kind: type[int] | type[float]) -> None:
+def _check_limit(key: str, value: object, kind: type[int | float]) -> None:
     """Raises `SpecError` unless `value` is a non-negative number of `kind` (a bool never is)."""
     numbers = (int, float) if kind is float else (int,)
-    if isinstance(value, bool) or not isinstance(value, numbers) or not 0 <= value <= LIMIT_MAX:
-        raise SpecError(f"config.{key}: must be a non-negative number no larger than {LIMIT_MAX}")
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, numbers)
+        or not 0 <= value <= LIMIT_MAX
+    ):
+        raise SpecError(
+            f"config.{key}: must be a non-negative number no larger than {LIMIT_MAX}"
+        )
 
 
 @dataclass(frozen=True)
@@ -39,12 +47,12 @@ class Source(ABC):
     """Where the C code comes from: a file or text given inline."""
 
     @staticmethod
-    def file(path: str | Path) -> "FileSource":
+    def file(path: str | Path) -> FileSource:
         """A source read from the UTF-8 file at `path`."""
         return FileSource(Path(path))
 
     @staticmethod
-    def embedded(text: str) -> "EmbeddedSource":
+    def embedded(text: str) -> EmbeddedSource:
         """A source given as text."""
         return EmbeddedSource(text)
 
@@ -96,20 +104,31 @@ class SearchSpec:
     def run(self) -> Outcome:
         """Loads the source, adds the rules, saturates if there are any, and searches."""
         searcher = self.source.load()
-        report: SaturationReport | None = None
-        if self.rules:
-            for rule in self.rules:
-                searcher.add_rules(rule)
-            report = searcher.saturate(self.limits.node_limit, self.limits.iter_limit, self.limits.time_limit)
+        report = self._saturate(searcher)
+
         if isinstance(self.pattern, StatementPattern):
             groups = [match.spans for match in searcher.search_stmts(self.pattern)]
         else:
             groups = [match.spans for match in searcher.search(self.pattern)]
+
         return Outcome(searcher, groups, report)
 
     @classmethod
-    def from_yaml(cls, path: str | Path) -> "SearchSpec":
+    def from_yaml(cls, path: str | Path) -> SearchSpec:
         """Reads a spec from the YAML file at `path`."""
         from .reader import read_spec
 
         return read_spec(path)
+
+    def _saturate(self, searcher: Searcher) -> SaturationReport | None:
+        report: SaturationReport | None = None
+
+        if self.rules:
+            for rule in self.rules:
+                searcher.add_rules(rule)
+
+            report = searcher.saturate(
+                self.limits.node_limit, self.limits.iter_limit, self.limits.time_limit
+            )
+
+        return report

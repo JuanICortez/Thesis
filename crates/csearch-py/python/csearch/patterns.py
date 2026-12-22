@@ -4,7 +4,12 @@ from abc import ABC, abstractmethod
 from functools import cached_property
 from typing import ClassVar
 
-from ._native import CompiledPattern, PatternError, compile_expr_pattern, compile_stmts_pattern
+from ._native import (
+    CompiledPattern,
+    PatternError,
+    compile_expr_pattern,
+    compile_stmts_pattern,
+)
 from .types import Tokens
 
 PREFIX = "__csearch_"

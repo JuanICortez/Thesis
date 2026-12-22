@@ -85,9 +85,7 @@ class Searcher:
 
     def add_rules(self, rules: RulesInput) -> None:
         """Adds rules given as a path, a `Rule`, a native dict, or an iterable of `Rule` and dict."""
-        natives = process_rules(rules)
-
-        self._code_base.add_rules(natives)
+        self._code_base.add_rules(process_rules(rules))
 
     def saturate(
         self, node_limit: int = 100_000, iter_limit: int = 30, time_limit: float = 60.0
