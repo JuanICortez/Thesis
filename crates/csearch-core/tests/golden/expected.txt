@@ -1998,9 +1998,14 @@ TranslationUnit
       ├─ If
       │  ├─ Variable i
       │  └─ Then
+      │     ├─ Assign
+      │     │  ├─ Variable i
+      │     │  └─ Variable j
       │     └─ Assign
-      │        ├─ Variable i
-      │        └─ Unsupported expression UnaryOp
+      │        ├─ Variable j
+      │        └─ BinaryOp Add
+      │           ├─ Variable j
+      │           └─ Int 1
       └─ Return
          └─ Variable i
 
@@ -2011,9 +2016,14 @@ TranslationUnit
       ├─ While
       │  ├─ Variable i
       │  └─ Body
+      │     ├─ Assign
+      │     │  ├─ Variable j
+      │     │  └─ BinaryOp Add
+      │     │     ├─ Variable j
+      │     │     └─ Int 1
       │     └─ Assign
       │        ├─ Variable i
-      │        └─ Unsupported expression UnaryOp
+      │        └─ Variable j
       └─ Return
          └─ Variable i
 
