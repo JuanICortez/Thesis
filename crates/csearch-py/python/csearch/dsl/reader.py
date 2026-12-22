@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Self, cast
+from typing import Self, cast
 
 import yaml
 from pydantic import (
@@ -18,7 +18,7 @@ from pydantic import (
 from csearch._native import CSearchError
 from csearch.patterns import ExprPattern, StatementPattern, compile_expr
 from csearch.rules import Rule
-from csearch.types import When
+from csearch.types import When, YamlMapping
 
 from .errors import SpecError
 from .spec import LIMIT_MAX, Limits, SearchSpec, Source
@@ -183,11 +183,11 @@ def _spec_error(error: ValidationError, path: Path) -> SpecError:
     return SpecError(f"{_where(first['loc']) or path.absolute()}: {message}")
 
 
-def _read_yaml(path: Path) -> Any:
+def _read_yaml(path: Path) -> YamlMapping:
     try:
         with path.open(encoding="utf-8") as file:
             data = yaml.safe_load(file)
-            return data
+            return cast(YamlMapping, data)
     except OSError as error:
         raise SpecError(f"{path.absolute()}: {error.strerror}") from error
     except UnicodeDecodeError as error:
@@ -201,7 +201,6 @@ def _read_yaml(path: Path) -> Any:
 def read_spec(path: str | Path) -> SearchSpec:
     """Reads and validates the YAML file at `path` into a `SearchSpec`."""
     path = Path(path)
-
     try:
         spec_file = SpecFile.model_validate(_read_yaml(path))
     except ValidationError as error:
