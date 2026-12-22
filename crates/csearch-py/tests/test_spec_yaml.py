@@ -128,4 +128,4 @@ def test_a_file_that_is_not_utf8_is_a_spec_error_naming_it(tmp_path):
 def test_the_one_of_message_lists_the_allowed_keys(tmp_path):
     with pytest.raises(SpecError) as error:
         spec_from(tmp_path, 'source: {filepath: a.c, embedded: "x"}\npattern: {expression: "?a"}\n')
-    assert str(error.value) == "source: give exactly one of filepath, embedded"
+    assert str(error.value) == "source: Give exactly one of filepath, embedded"
