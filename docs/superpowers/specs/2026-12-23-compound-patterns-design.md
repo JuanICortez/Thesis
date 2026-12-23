@@ -35,7 +35,14 @@ every control-flow equivalence in `E-Semantic/Examples`. The engine already matc
 
 ## Semantics (Juan's decisions)
 
-- A block **without** `...` must cover the whole body, as top-level patterns already do.
+- Matching over compound bodies should **always** be partial-order matching (Juan, 2026-12-23): a
+  block without `...` means "exactly these statements, in any valid order"; with `...`, "these
+  statements among others". **Not true of the engine today**: a body pattern without `...` is
+  positional (nested-patterns spec, 7.2), so `if (?c) { y = 2; x = 1; }` does not match
+  `if (c) { x = 1; y = 2; }` (probed 2026-12-23). The order-free exact form is a separate branch
+  (a fork change with an explicit marker, so existing `(body a b)` patterns keep their meaning).
+  **This branch ships the interim**: blocks without `...` compile to positional `(body ...)` and the
+  limit is pinned by a test; the C layer needs no change when the other branch lands.
 - An `if` **without** `else` means no else branch (it lowers to an empty else body). To match any else,
   write `else { ... }`.
 - A `for` header declaration (`int i = 0`) may land outside the loop after lowering; check during
@@ -46,6 +53,12 @@ every control-flow equivalence in `E-Semantic/Examples`. The engine already matc
 - `csearch-cli` matches `(if ?c (body ... (assign ?x 1) ...) ?e)`, the positional
   `(body (assign ?x 1) (assign ?y 2))`, and `(if ?c (body (assign ?y 4)) (body))` for an else-less `if`.
 - `(while ?c ?b)` matched both a `for` and a `while` line.
+- Lifting the check (spike, reverted) prints nested bodies with `RecExpr`'s `Display`, which is **not**
+  pattern syntax there: it includes order edges (`(body a b 0 < 1)`) and prints an empty else body as a
+  bare `body`. The compile step needs its own printer for nested bodies (`(body a b)`, `(body)`).
+- A `for` lowers to two top-level items: the init as a statement, then the `while`
+  (`(assign i 0)`, `(while (lt i 4) (body ...))`). The header declaration therefore does land outside the loop.
+- A bare `{ ... }` statement already fails with `Unlowerable`, so it stays rejected.
 
 ## Acceptance
 
