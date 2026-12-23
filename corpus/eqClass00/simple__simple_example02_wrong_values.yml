@@ -3,6 +3,7 @@ source:
   filepath: simple_example02_wrong_values.c
 pattern:
   statement: |
+    ...
     x = 6;
     y = 4;
     z = x - y;

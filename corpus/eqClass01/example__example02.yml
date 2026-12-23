@@ -2,6 +2,7 @@ source:
   filepath: example02.c
 pattern:
   statement: |
+    ...
     if (cond)
     {
         x = -1000;

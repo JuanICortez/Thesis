@@ -2,6 +2,7 @@ source:
   filepath: example02.c
 pattern:
   statement: |
+    ...
     if(x > 10)
     {
         for(int i = 0; i < 10; ++i)

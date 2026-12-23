@@ -2,6 +2,7 @@ source:
   filepath: exchange_if_for_example02.c
 pattern:
   statement: |
+    ...
     if(x > 10)
     {
         for(int i = 0; i < 10; ++i)
