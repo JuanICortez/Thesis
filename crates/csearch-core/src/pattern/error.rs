@@ -11,8 +11,6 @@ pub enum PatternError {
     Unlowerable(String),
     /// The lowered function did not have the shape the wrapper promises.
     WrongShape(String),
-    /// A statement fragment contained a compound statement; holds its node name.
-    Compound(String),
 }
 
 impl fmt::Display for PatternError {
@@ -22,7 +20,6 @@ impl fmt::Display for PatternError {
             PatternError::NotOneFunction => write!(f, "the fragment is not a single expression or statement list"),
             PatternError::Unlowerable(reason) => write!(f, "the fragment cannot be lowered: {reason}"),
             PatternError::WrongShape(reason) => write!(f, "the fragment has an unexpected shape: {reason}"),
-            PatternError::Compound(kind) => write!(f, "compound statements are not supported yet: {kind}"),
         }
     }
 }

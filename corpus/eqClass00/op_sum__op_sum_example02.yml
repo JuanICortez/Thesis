@@ -2,5 +2,6 @@ source:
   filepath: op_sum_example02.c
 pattern:
   statement: |
+    ...
     x = x + 1;
     ...

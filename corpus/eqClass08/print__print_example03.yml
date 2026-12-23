@@ -2,6 +2,7 @@ source:
   filepath: print_example03.c
 pattern:
   statement: |
+    ...
     if (a == 'a')
     {
         printf("A");

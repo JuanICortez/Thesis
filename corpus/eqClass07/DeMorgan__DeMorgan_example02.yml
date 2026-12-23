@@ -2,6 +2,7 @@ source:
   filepath: DeMorgan_example02.c
 pattern:
   statement: |
+    ...
     if (x > 50 && y <= 50)
     {
         printf("Inside\n");
