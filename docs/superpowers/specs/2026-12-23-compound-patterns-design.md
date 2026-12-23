@@ -13,7 +13,7 @@ every control-flow equivalence in `E-Semantic/Examples`. The engine already matc
 
 **Goals**
 - A statement pattern may contain `if`, `if`/`else` and `while`, with `?name`, `_` and `...` inside
-  their bodies, e.g. `if (?c) { ...; ?x = ?y; ... }`.
+  their bodies, e.g. `if (?c) { ... ?x = ?y; ... }`.
 - `for` loops work through their lowering to `while`.
 
 **Non-goals**
