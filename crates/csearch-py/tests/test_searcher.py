@@ -131,19 +131,19 @@ def lines(matches):
 
 
 def test_an_if_with_an_else_matches_only_an_if_with_an_else():
-    matches = Searcher.from_source(IFS).search_stmts("if (?c) { ... ?x = 1; ... } else { ... } ...")
+    matches = Searcher.from_source(IFS).search_stmts("... if (?c) { ... ?x = 1; ... } else { ... } ...")
     assert lines(matches) == [2]
 
 
 def test_no_else_in_the_pattern_means_no_else():
     s = Searcher.from_source(IFS)
-    assert s.search_stmts("if (?c) { ... ?x = 1; ... } ...") == []
-    assert lines(s.search_stmts("if (?c) { ?x = 4; } ...")) == [8]
+    assert s.search_stmts("... if (?c) { ... ?x = 1; ... } ...") == []
+    assert lines(s.search_stmts("... if (?c) { ?x = 4; } ...")) == [8]
 
 
 def test_a_while_pattern_binds_one_variable_across_condition_and_body():
     source = "int g(int n) {\n    while (n > 0) {\n        n = n - 1;\n    }\n    return n;\n}\n"
-    matches = Searcher.from_source(source).search_stmts("while (?v > 0) { ?v = ?v - 1; } ...")
+    matches = Searcher.from_source(source).search_stmts("... while (?v > 0) { ?v = ?v - 1; } ...")
     assert len(matches) == 1
 
 
@@ -153,6 +153,6 @@ def test_a_block_without_an_ellipsis_is_positional_for_now():
         "    }\n    return x;\n}\n"
     )
     s = Searcher.from_source(source)
-    assert len(s.search_stmts("if (?c) { ?l = 1; ?m = 2; } ...")) == 1
+    assert len(s.search_stmts("... if (?c) { ?l = 1; ?m = 2; } ...")) == 1
     # The order-free-bodies branch turns this into a match.
-    assert s.search_stmts("if (?c) { ?m = 2; ?l = 1; } ...") == []
+    assert s.search_stmts("... if (?c) { ?m = 2; ?l = 1; } ...") == []

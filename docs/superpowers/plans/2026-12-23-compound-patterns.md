@@ -94,10 +94,10 @@ Expected: `test_a_compound_statement_fragment_is_a_pattern_error` FAILS (no erro
 - [ ] **Step 2: Update `test_search.py`:** replace that test with `test_a_bare_block_fragment_is_a_pattern_error` asserting `csearch.compile_stmts_pattern("{ b = 1; }")` raises `csearch.PatternError`.
 
 - [ ] **Step 3: Write the search tests** in `test_searcher.py`, with `IFS = "int f(int a, int c, int d) {\n    if (a > 0) {\n        c = 1;\n        d = 2;\n    } else {\n        c = 3;\n    }\n    if (a > 5) {\n        d = 4;\n    }\n    return c;\n}\n"` (if the extra statements keep a pattern from matching, fix the pattern, not the expected counts, and report it):
-  - `test_an_if_with_an_else_matches_only_an_if_with_an_else`: `"if (?c) { ... ?x = 1; ... } else { ... } ..."` → 1 match whose span line is 2.
-  - `test_no_else_in_the_pattern_means_no_else`: `"if (?c) { ... ?x = 1; ... } ..."` → `[]`, and `"if (?c) { ?x = 4; } ..."` → 1 match whose span line is 8.
+  - `test_an_if_with_an_else_matches_only_an_if_with_an_else`: `"... if (?c) { ... ?x = 1; ... } else { ... } ..."` → 1 match whose span line is 2.
+  - `test_no_else_in_the_pattern_means_no_else`: `"... if (?c) { ... ?x = 1; ... } ..."` → `[]`, and `"... if (?c) { ?x = 4; } ..."` → 1 match whose span line is 8.
   - `test_a_while_pattern_binds_one_variable_across_condition_and_body`: source `"int g(int n) {\n    while (n > 0) {\n        n = n - 1;\n    }\n    return n;\n}\n"`, pattern `"while (?v > 0) { ?v = ?v - 1; } ..."` → 1 match.
-  - `test_a_block_without_an_ellipsis_is_positional_for_now`: source `"int h(int a, int x, int y) {\n    if (a > 0) {\n        x = 1;\n        y = 2;\n    }\n    return x;\n}\n"`; `"if (?c) { ?l = 1; ?m = 2; } ..."` → 1 match, and the reversed `"if (?c) { ?m = 2; ?l = 1; } ..."` → `[]`; a one-line comment says the order-free-bodies branch will flip the second assertion.
+  - `test_a_block_without_an_ellipsis_is_positional_for_now`: source `"int h(int a, int x, int y) {\n    if (a > 0) {\n        x = 1;\n        y = 2;\n    }\n    return x;\n}\n"`; `"... if (?c) { ?l = 1; ?m = 2; } ..."` → 1 match, and the reversed `"... if (?c) { ?m = 2; ?l = 1; } ..."` → `[]`; a one-line comment says the order-free-bodies branch will flip the second assertion.
 
 - [ ] **Step 4: Run to verify they pass**
 
