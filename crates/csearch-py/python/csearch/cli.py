@@ -116,7 +116,7 @@ class Command:
             iter_limit=default.iter_limit if options.iter_limit is None else options.iter_limit,
             time_limit=default.time_limit if options.time_limit is None else options.time_limit,
         )
-        return SearchSpec(source, pattern, tuple(options.rules), limits)
+        return SearchSpec(source, pattern, tuple(options.rules), limits, allow_skipped=True)
 
     @staticmethod
     def _warn(report: SaturationReport | None) -> None:

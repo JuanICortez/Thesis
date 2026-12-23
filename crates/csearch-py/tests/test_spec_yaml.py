@@ -129,3 +129,13 @@ def test_the_one_of_message_lists_the_allowed_keys(tmp_path):
     with pytest.raises(SpecError) as error:
         spec_from(tmp_path, 'source: {filepath: a.c, embedded: "x"}\npattern: {expression: "?a"}\n')
     assert str(error.value) == "source: Give exactly one of filepath, embedded"
+
+
+def test_config_allow_skipped_is_read(tmp_path):
+    assert spec_from(tmp_path, BASE + "config: {allow-skipped: true}\n").allow_skipped is True
+    assert spec_from(tmp_path, BASE).allow_skipped is False
+
+
+def test_allow_skipped_must_be_a_boolean(tmp_path):
+    with pytest.raises(SpecError, match=r"config\.allow-skipped"):
+        spec_from(tmp_path, BASE + 'config: {allow-skipped: "yes"}\n')

@@ -10,7 +10,7 @@ from csearch.results import Span
 from csearch.rules import Rule
 from csearch.searcher import Searcher
 
-from .errors import SpecError
+from .errors import SkippedError, SpecError
 
 LIMIT_MAX = 2**63 - 1
 
@@ -100,10 +100,12 @@ class SearchSpec:
     pattern: ExprPattern | StatementPattern
     rules: tuple[Rule | str, ...] = ()
     limits: Limits = Limits()
+    allow_skipped: bool = False
 
     def run(self) -> Outcome:
         """Loads the source, adds the rules, saturates if there are any, and searches."""
         searcher = self.source.load()
+        self._check_skipped(searcher)
         report = self._saturate(searcher)
 
         if isinstance(self.pattern, StatementPattern):
@@ -119,6 +121,18 @@ class SearchSpec:
         from .reader import read_spec
 
         return read_spec(path)
+
+    def _check_skipped(self, searcher: Searcher) -> None:
+        """Raises `SkippedError` listing every skipped item unless skips are allowed; preprocessor lines never count."""
+        blocking = [s for s in searcher.skipped if not s.kind.startswith("preproc_")]
+
+        if blocking and not self.allow_skipped:
+            lines = [
+                f"{'function ' + s.name if s.name else 'item'} skipped: unsupported {s.kind} at line {s.line}"
+                for s in blocking
+            ]
+            lines.append("set `config: allow-skipped: true` to search the rest of the source")
+            raise SkippedError("\n".join(lines))
 
     def _saturate(self, searcher: Searcher) -> SaturationReport | None:
         report: SaturationReport | None = None
