@@ -2,6 +2,7 @@ source:
   filepath: assign_example03.c
 pattern:
   statement: |
+    ...
     if (x > 5)
     {
         y = y + x;

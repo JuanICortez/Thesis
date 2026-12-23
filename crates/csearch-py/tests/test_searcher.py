@@ -112,17 +112,57 @@ def test_the_wrong_pattern_kind_is_a_pattern_error():
         s.search_stmts(ExprPattern("?a + ?b"))
 
 
-def test_a_skipped_item_has_a_name_a_construct_and_a_line():
-    source = "int ok() { return 1; }\nint g() { goto end; end: return 1; }\n"
-    [skipped] = Searcher.from_source(source).skipped
-    assert skipped.name == "g" and skipped.kind and skipped.line == 2
-    name, kind, line = skipped
-    assert (name, kind, line) == (skipped.name, skipped.kind, skipped.line)
+def test_a_skipped_item_has_a_name_and_an_error():
+    [skipped] = Searcher.from_source("int g() { goto end; end: return 1; }").skipped
+    assert skipped.name == "g" and skipped.error
+    name, error = skipped
+    assert (name, error) == (skipped.name, skipped.error)
 
 
-def test_a_skipped_line_counts_bytes_not_characters():
-    source = "// éééééééééé\nint g() { goto end;\nend: return 1; }\n"
-    [skipped] = Searcher.from_source(source).skipped
-    assert skipped.line == 2
+IFS = (
+    "int f(int a, int c, int d) {\n    if (a > 0) {\n        c = 1;\n        d = 2;\n"
+    "    } else {\n        c = 3;\n    }\n    if (a > 5) {\n        d = 4;\n    }\n"
+    "    return c;\n}\n"
+)
 
 
+def lines(matches):
+    return [span.line for match in matches for span in match.spans]
+
+
+def test_a_then_body_pattern_picks_the_if_whose_body_holds_the_statement():
+    matches = Searcher.from_source(IFS).search_stmts("... if (?c) { ... ?x = 1; ... } else { ... } ...")
+    assert lines(matches) == [2]
+
+
+def test_a_pattern_with_no_else_skips_an_if_that_has_one():
+    matches = Searcher.from_source(IFS).search_stmts("... if (?c) { ... } ...")
+    assert lines(matches) == [8]
+
+
+def test_else_ellipsis_matches_any_else():
+    matches = Searcher.from_source(IFS).search_stmts("... if (?c) { ... } else { ... } ...")
+    assert lines(matches) == [2, 8]
+
+
+def test_no_else_in_the_pattern_means_no_else():
+    s = Searcher.from_source(IFS)
+    assert s.search_stmts("... if (?c) { ... ?x = 1; ... } ...") == []
+    assert lines(s.search_stmts("... if (?c) { ?x = 4; } ...")) == [8]
+
+
+def test_a_while_pattern_binds_one_variable_across_condition_and_body():
+    source = "int g(int n) {\n    while (n > 0) {\n        n = n - 1;\n    }\n    return n;\n}\n"
+    matches = Searcher.from_source(source).search_stmts("... while (?v > 0) { ?v = ?v - 1; } ...")
+    assert len(matches) == 1
+
+
+def test_a_block_without_an_ellipsis_is_positional_for_now():
+    source = (
+        "int h(int a, int x, int y) {\n    if (a > 0) {\n        x = 1;\n        y = 2;\n"
+        "    }\n    return x;\n}\n"
+    )
+    s = Searcher.from_source(source)
+    assert len(s.search_stmts("... if (?c) { ?l = 1; ?m = 2; } ...")) == 1
+    # The order-free-bodies branch turns this into a match.
+    assert s.search_stmts("... if (?c) { ?m = 2; ?l = 1; } ...") == []

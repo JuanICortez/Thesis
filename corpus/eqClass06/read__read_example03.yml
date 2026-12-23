@@ -2,5 +2,6 @@ source:
   filepath: read_example03.c
 pattern:
   statement: |
+    ...
     y = increment(y);
     ...

@@ -54,9 +54,9 @@ def test_a_compiled_pattern_finds_the_code_it_was_written_from():
     assert texts(SAMPLE, match.spans) == ["a + b"]
 
 
-def test_a_compound_statement_fragment_is_a_pattern_error():
+def test_a_bare_block_fragment_is_a_pattern_error():
     with pytest.raises(csearch.PatternError):
-        csearch.compile_stmts_pattern("if (a) { b = 1; }")
+        csearch.compile_stmts_pattern("{ b = 1; }")
 
 
 def test_invalid_c_is_a_pattern_error():

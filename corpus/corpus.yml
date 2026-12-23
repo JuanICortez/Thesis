@@ -1,6 +1,7 @@
 # One spec per test: the region of `pattern` is searched in each target source.
-# Run one with `csearch --spec <spec>`. Bare identifiers in a pattern are variables,
-# so names declared outside the region over-match (known limit).
+# Run one with `csearch --spec <spec>`. Each pattern is `... region ...`: a statement pattern
+# with no leading `...` is anchored at the start of the body. Bare identifiers in a pattern are
+# variables, so names declared outside the region over-match (known limit).
 groups:
   - class: eqClass00
     group: op_mult

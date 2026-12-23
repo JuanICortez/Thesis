@@ -93,19 +93,93 @@ fn adjacent_markers_are_two_items() {
     assert_eq!(stmts("__w0++; __ellipsis(); __ellipsis();").items.len(), 3);
 }
 
-#[test]
-fn compound_statements_are_rejected() {
-    for fragment in [
-        "if (__w0) { __w0 = 1; }",
-        "while (__w0) { __w0--; }",
-        "for (;;) { }",
-    ] {
-        let result = compile_stmts_pattern(fragment);
-        assert!(
-            matches!(&result, Err(PatternError::Compound(name)) if !name.is_empty()),
-            "{fragment}: {result:?}"
-        );
+/// Compiles `fragment` and returns its items with the slots of `__w0` and `__a` named `W` and `A`.
+fn named(fragment: &str) -> Vec<String> {
+    let compiled = stmts(fragment);
+    let mut items = compiled.items.clone();
+    for (identifier, name) in [("__w0", "W"), ("__a", "A")] {
+        if let Some((slot, _)) = compiled.binders.iter().find(|(_, id)| id == identifier) {
+            items = items.into_iter().map(|item| item.replace(slot, name)).collect();
+        }
     }
+    items
+}
+
+#[test]
+fn an_if_without_else_has_an_empty_else_body() {
+    assert_eq!(
+        named("if (__w0) { __a = 1; }"),
+        ["(if (var W) (body (assign (var A) 1)) (body))"]
+    );
+}
+
+#[test]
+fn an_if_with_else_keeps_both_bodies_and_the_marker() {
+    assert_eq!(
+        named("if (__w0) { __a = 1; } else { __ellipsis(); }"),
+        ["(if (var W) (body (assign (var A) 1)) (body (call __ellipsis)))"]
+    );
+}
+
+#[test]
+fn markers_around_a_statement_stay_inside_the_body() {
+    assert_eq!(
+        named("if (__w0) { __ellipsis(); __a = 1; __ellipsis(); }"),
+        ["(if (var W) (body (call __ellipsis) (assign (var A) 1) (call __ellipsis)) (body))"]
+    );
+}
+
+#[test]
+fn a_body_of_only_the_marker_is_one_item() {
+    assert_eq!(
+        named("if (__w0) { __ellipsis(); }"),
+        ["(if (var W) (body (call __ellipsis)) (body))"]
+    );
+}
+
+#[test]
+fn a_while_shares_its_slot_between_condition_and_body() {
+    assert_eq!(
+        named("while (__w0) { __w0--; }"),
+        ["(while (var W) (body (assign (var W) (sub (var W) 1))))"]
+    );
+}
+
+#[test]
+fn an_if_inside_a_while_nests() {
+    let items = named("while (__w0) { if (__a) { __w0--; } }");
+    assert_eq!(items.len(), 1);
+    assert!(items[0].starts_with("(while "), "{items:?}");
+    assert!(items[0].contains("(if (var "), "{items:?}");
+}
+
+#[test]
+fn a_for_gives_its_init_then_a_while() {
+    let items = named("for (int i = 0; i < 4; i++) { __a = i; }");
+    assert_eq!(items.len(), 2, "{items:?}");
+    assert!(items[0].starts_with("(assign "), "{items:?}");
+    assert!(items[1].starts_with("(while "), "{items:?}");
+}
+
+#[test]
+fn no_item_carries_order_edges() {
+    for fragment in [
+        "if (__w0) { __a = 1; }",
+        "if (__w0) { __a = 1; __w0 = 2; } else { __ellipsis(); }",
+        "while (__w0) { __w0--; __a = 1; }",
+        "for (int i = 0; i < 4; i++) { __a = i; }",
+    ] {
+        for item in named(fragment) {
+            assert!(!item.contains(" < "), "{fragment}: {item}");
+            assert!(!item.split([' ', ')']).any(|word| word == "body"), "{fragment}: {item}");
+        }
+    }
+}
+
+#[test]
+fn a_bare_block_is_still_rejected() {
+    let result = compile_stmts_pattern("{ __a = 1; }");
+    assert!(matches!(result, Err(PatternError::Unlowerable(_))), "{result:?}");
 }
 
 #[test]
