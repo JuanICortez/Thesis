@@ -130,9 +130,19 @@ def lines(matches):
     return [span.line for match in matches for span in match.spans]
 
 
-def test_an_if_with_an_else_matches_only_an_if_with_an_else():
+def test_a_then_body_pattern_picks_the_if_whose_body_holds_the_statement():
     matches = Searcher.from_source(IFS).search_stmts("... if (?c) { ... ?x = 1; ... } else { ... } ...")
     assert lines(matches) == [2]
+
+
+def test_a_pattern_with_no_else_skips_an_if_that_has_one():
+    matches = Searcher.from_source(IFS).search_stmts("... if (?c) { ... } ...")
+    assert lines(matches) == [8]
+
+
+def test_else_ellipsis_matches_any_else():
+    matches = Searcher.from_source(IFS).search_stmts("... if (?c) { ... } else { ... } ...")
+    assert lines(matches) == [2, 8]
 
 
 def test_no_else_in_the_pattern_means_no_else():
