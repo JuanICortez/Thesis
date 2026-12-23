@@ -1,0 +1,8 @@
+source:
+  filepath: permutation_example02.c
+pattern:
+  statement: |
+    int a = 25;
+    int b = 30;
+    int c = 5;
+    ...

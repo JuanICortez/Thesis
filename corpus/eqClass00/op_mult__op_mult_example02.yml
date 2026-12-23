@@ -1,0 +1,6 @@
+source:
+  filepath: op_mult_example02.c
+pattern:
+  statement: |
+    x = x * 2;
+    ...

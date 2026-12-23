@@ -1,0 +1,13 @@
+source:
+  filepath: idempotent_example02.c
+pattern:
+  statement: |
+    if (x >= 50)
+    {
+        printf("Inside\n");
+    }
+    else if (x < 50)
+    {
+        printf("Outside\n");
+    }
+    ...

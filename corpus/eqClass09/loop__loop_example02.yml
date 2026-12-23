@@ -1,0 +1,9 @@
+source:
+  filepath: loop_example02.c
+pattern:
+  statement: |
+    for (int i = 0; i < 20; ++i)
+    {
+        x += i;
+    }
+    ...

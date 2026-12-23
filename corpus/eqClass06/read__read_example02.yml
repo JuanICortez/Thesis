@@ -1,0 +1,6 @@
+source:
+  filepath: read_example02.c
+pattern:
+  statement: |
+    y = increment(y);
+    ...

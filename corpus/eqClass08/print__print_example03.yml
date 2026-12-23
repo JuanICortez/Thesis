@@ -1,0 +1,21 @@
+source:
+  filepath: print_example03.c
+pattern:
+  statement: |
+    if (a == 'a')
+    {
+        printf("A");
+    }
+    else if (a == 'b')
+    {
+        printf("B");
+    }
+    else if (a == 'c')
+    {
+        printf("C");
+    }
+    else
+    {
+        printf("Wrong Letter.");
+    }
+    ...

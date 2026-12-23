@@ -1,0 +1,6 @@
+source:
+  filepath: sp_arith_example02.c
+pattern:
+  statement: |
+    x = ((x1 + x2) - 6) + x3;
+    ...
