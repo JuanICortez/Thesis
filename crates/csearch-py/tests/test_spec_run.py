@@ -81,3 +81,9 @@ def test_an_allowed_run_searches_the_rest_and_keeps_the_skip():
 def test_a_preprocessor_line_alone_never_fails():
     outcome = SearchSpec(Source.embedded("#include <x.h>\nint f() { return 1; }\n"), RETURN).run()
     assert len(outcome.groups) == 1
+
+
+def test_an_unnamed_skip_quotes_its_source_line():
+    source = "int x = 1;\nint f() { return 2; }\n"
+    with pytest.raises(csearch.SkippedError, match=r"item skipped: unsupported \w+ at line 1: `int x = 1;`"):
+        SearchSpec(Source.embedded(source), RETURN).run()

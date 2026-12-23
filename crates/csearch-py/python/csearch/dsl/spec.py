@@ -127,8 +127,11 @@ class SearchSpec:
         blocking = [s for s in searcher.skipped if not s.kind.startswith("preproc_")]
 
         if blocking and not self.allow_skipped:
+            source = searcher.source.splitlines()
             lines = [
-                f"{'function ' + s.name if s.name else 'item'} skipped: unsupported {s.kind} at line {s.line}"
+                f"function {s.name} skipped: unsupported {s.kind} at line {s.line}"
+                if s.name
+                else f"item skipped: unsupported {s.kind} at line {s.line}: `{source[s.line - 1].strip()}`"
                 for s in blocking
             ]
             lines.append("set `config: allow-skipped: true` to search the rest of the source")
