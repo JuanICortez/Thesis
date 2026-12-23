@@ -98,7 +98,7 @@ class Command:
             print(f"error: {error}", file=sys.stderr)
             return 1
         for skipped in outcome.searcher.skipped:
-            print(f"skipped {skipped.name}: {skipped.error}", file=sys.stderr)
+            print(f"skipped {skipped.name}: {skipped.kind} at line {skipped.line}", file=sys.stderr)
         self._warn(outcome.report)
         sys.stdout.write(MatchPrinter(outcome.searcher.source).render(outcome.groups))
         return 0

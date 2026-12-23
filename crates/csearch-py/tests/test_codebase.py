@@ -12,8 +12,9 @@ def test_from_source_reports_what_lowered():
 def test_an_unsupported_function_is_listed_in_skipped_with_its_name():
     cb = csearch.CodeBase.from_source(SUM + "\n" + GOTO)
     assert (cb.lowered, cb.seen) == (1, 2)
-    [(name, error)] = cb.skipped
-    assert name == "g" and error
+    [(name, kind, start)] = cb.skipped
+    assert name == "g" and kind
+    assert start == len((SUM + "\n" + GOTO[: GOTO.index("goto")]).encode())
 
 
 def test_an_empty_source_loads_nothing():

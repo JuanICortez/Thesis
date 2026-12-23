@@ -74,7 +74,8 @@ def test_a_user_error_prints_one_line_and_returns_one(capsys, argv):
 
 def test_a_skipped_function_is_reported_on_stderr(capsys):
     code, out, err = run(capsys, "-e", "int g() { goto end; end: return 1; }", "?a + ?b")
-    assert code == 0 and out == "0 matches\n" and err.startswith("skipped ")
+    assert code == 0 and out == "0 matches\n"
+    assert err.startswith("skipped g: ") and err.rstrip().endswith("at line 1")
 
 
 @pytest.fixture(scope="session")

@@ -40,13 +40,13 @@ impl PyCodeBase {
         self.inner.seen
     }
 
-    /// The (name, error text) of every item left out of the e-graph.
+    /// The (name, construct, byte offset in the original source) of every item left out of the e-graph.
     #[getter]
-    fn skipped(&self) -> Vec<(Option<String>, String)> {
+    fn skipped(&self) -> Vec<(Option<String>, String, usize)> {
         self.inner
             .skipped
             .iter()
-            .map(|s| (s.name.as_ref().map(|n| n.0.clone()), format!("{:?}", s.error)))
+            .map(|s| (s.name.as_ref().map(|n| n.0.clone()), s.error.kind.clone(), s.error.span.start))
             .collect()
     }
 

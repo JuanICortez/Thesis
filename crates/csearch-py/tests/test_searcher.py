@@ -112,8 +112,17 @@ def test_the_wrong_pattern_kind_is_a_pattern_error():
         s.search_stmts(ExprPattern("?a + ?b"))
 
 
-def test_a_skipped_item_has_a_name_and_an_error():
-    [skipped] = Searcher.from_source("int g() { goto end; end: return 1; }").skipped
-    assert skipped.name == "g" and skipped.error
-    name, error = skipped
-    assert (name, error) == (skipped.name, skipped.error)
+def test_a_skipped_item_has_a_name_a_construct_and_a_line():
+    source = "int ok() { return 1; }\nint g() { goto end; end: return 1; }\n"
+    [skipped] = Searcher.from_source(source).skipped
+    assert skipped.name == "g" and skipped.kind and skipped.line == 2
+    name, kind, line = skipped
+    assert (name, kind, line) == (skipped.name, skipped.kind, skipped.line)
+
+
+def test_a_skipped_line_counts_bytes_not_characters():
+    source = "// éééééééééé\nint g() { goto end;\nend: return 1; }\n"
+    [skipped] = Searcher.from_source(source).skipped
+    assert skipped.line == 2
+
+
