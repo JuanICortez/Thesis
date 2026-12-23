@@ -1,0 +1,11 @@
+source:
+  filepath: if_example02.c
+pattern:
+  statement: |
+    if (x + y > 20)
+    {
+        return 1;
+    } 
+
+    return 0;
+    ...

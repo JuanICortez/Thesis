@@ -1,0 +1,13 @@
+source:
+  filepath: assign_example02.c
+pattern:
+  statement: |
+    if (x > 5)
+    {
+        y = y + x;
+    }
+    else
+    {
+        y = y - x;
+    }
+    ...

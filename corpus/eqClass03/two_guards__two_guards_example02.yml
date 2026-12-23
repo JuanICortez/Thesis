@@ -1,0 +1,12 @@
+source:
+  filepath: two_guards_example02.c
+pattern:
+  statement: |
+    if (x > 1)
+    {
+        if (y < 5)
+        {
+            printf("Inside\n");
+        }
+    }
+    ...

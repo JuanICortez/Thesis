@@ -1,0 +1,131 @@
+# One spec per test: the region of `pattern` is searched in each target source.
+# Run one with `csearch --spec <spec>`. Bare identifiers in a pattern are variables,
+# so names declared outside the region over-match (known limit).
+groups:
+  - class: eqClass00
+    group: op_mult
+    pattern: eqClass00/op_mult_example01.c
+    specs:
+      - path: eqClass00/op_mult__op_mult_example02.yml
+      - path: eqClass00/op_mult__op_mult_example03.yml
+  - class: eqClass00
+    group: op_sum
+    pattern: eqClass00/op_sum_example01.c
+    specs:
+      - path: eqClass00/op_sum__op_sum_example02.yml
+      - path: eqClass00/op_sum__op_sum_example03.yml
+      - path: eqClass00/op_sum__op_sum_example04.yml
+  - class: eqClass00
+    group: simple
+    pattern: eqClass00/simple_example01.c
+    specs:
+      - path: eqClass00/simple__simple_example02.yml
+      - path: eqClass00/simple__simple_example02_wrong_values.yml
+        expect: no-match
+      - path: eqClass00/simple__simple_example03.yml
+  - class: eqClass01
+    group: example
+    pattern: eqClass01/example01.c
+    specs:
+      - path: eqClass01/example__example02.yml
+      - path: eqClass01/example__example03.yml
+      - path: eqClass01/example__example04.yml
+  - class: eqClass03
+    group: merged_and
+    pattern: eqClass03/merged_and_example01.c
+    specs:
+      - path: eqClass03/merged_and__merged_and_example02.yml
+  - class: eqClass03
+    group: merged_or
+    pattern: eqClass03/merged_or_example01.c
+    specs:
+      - path: eqClass03/merged_or__merged_or_example02.yml
+  - class: eqClass03
+    group: two_guards
+    pattern: eqClass03/two_guards_example01.c
+    specs:
+      - path: eqClass03/two_guards__two_guards_example02.yml
+  - class: eqClass04
+    group: two_fors
+    pattern: eqClass04/two_fors_example01.c
+    specs:
+      - path: eqClass04/two_fors__two_fors_example02.yml
+  - class: eqClass05
+    group: example
+    pattern: eqClass05/example01.c
+    specs:
+      - path: eqClass05/example__example02.yml
+  - class: eqClass05
+    group: exchange_if_for
+    pattern: eqClass05/exchange_if_for_example01.c
+    specs:
+      - path: eqClass05/exchange_if_for__exchange_if_for_example02.yml
+  - class: eqClass06
+    group: read
+    pattern: eqClass06/read_example01.c
+    specs:
+      - path: eqClass06/read__read_example02.yml
+      - path: eqClass06/read__read_example03.yml
+  - class: eqClass07
+    group: DeMorgan
+    pattern: eqClass07/DeMorgan_example01.c
+    specs:
+      - path: eqClass07/DeMorgan__DeMorgan_example02.yml
+  - class: eqClass07
+    group: associative
+    pattern: eqClass07/associative_example01.c
+    specs:
+      - path: eqClass07/associative__associative_example02.yml
+  - class: eqClass07
+    group: distributive
+    pattern: eqClass07/distributive_example01.c
+    specs:
+      - path: eqClass07/distributive__distributive_example02.yml
+  - class: eqClass07
+    group: idempotent
+    pattern: eqClass07/idempotent_example01.c
+    specs:
+      - path: eqClass07/idempotent__idempotent_example02.yml
+  - class: eqClass08
+    group: assign
+    pattern: eqClass08/assign_example01.c
+    specs:
+      - path: eqClass08/assign__assign_example02.yml
+      - path: eqClass08/assign__assign_example03.yml
+  - class: eqClass08
+    group: print
+    pattern: eqClass08/print_example01.c
+    specs:
+      - path: eqClass08/print__print_example02.yml
+      - path: eqClass08/print__print_example03.yml
+  - class: eqClass09
+    group: break_continue
+    pattern: eqClass09/break_continue_example01.c
+    specs:
+      - path: eqClass09/break_continue__break_continue_example02.yml
+  - class: eqClass09
+    group: if
+    pattern: eqClass09/if_example01.c
+    specs:
+      - path: eqClass09/if__if_example02.yml
+  - class: eqClass09
+    group: loop
+    pattern: eqClass09/loop_example01.c
+    specs:
+      - path: eqClass09/loop__loop_example02.yml
+      - path: eqClass09/loop__loop_example03.yml
+  - class: eqClass10
+    group: permutation
+    pattern: eqClass10/permutation_example01.c
+    specs:
+      - path: eqClass10/permutation__permutation_example02.yml
+  - class: eqClass10
+    group: simple
+    pattern: eqClass10/simple_example01.c
+    specs:
+      - path: eqClass10/simple__simple_example02.yml
+  - class: eqClass11
+    group: sp_arith
+    pattern: eqClass11/sp_arith_example01.c
+    specs:
+      - path: eqClass11/sp_arith__sp_arith_example02.yml

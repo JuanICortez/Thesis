@@ -1,0 +1,8 @@
+source:
+  filepath: simple_example03.c
+pattern:
+  statement: |
+    x = 6;
+    y = 4;
+    z = x - y;
+    ...

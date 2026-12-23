@@ -1,0 +1,13 @@
+source:
+  filepath: merged_or_example02.c
+pattern:
+  statement: |
+    if (x > 1)
+    {
+        printf("Inside\n");
+    }
+    else if (y < 5)
+    {
+        printf("Inside\n");
+    }
+    ...

@@ -1,0 +1,15 @@
+source:
+  filepath: associative_example02.c
+pattern:
+  statement: |
+    bool b = (y > 45 && z >= 20 && z < 40);
+
+    if (x < 10 && b)
+    {
+        printf("Inside\n");
+    }
+    else if (x >= 10 && !b)
+    {
+        printf("Outside\n");
+    }
+    ...

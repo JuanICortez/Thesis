@@ -1,0 +1,13 @@
+source:
+  filepath: example02.c
+pattern:
+  statement: |
+    if (cond)
+    {
+        x = -1000;
+    }
+    else
+    {
+        x = 1000;
+    }
+    ...
