@@ -75,8 +75,12 @@ class Searcher:
 
     @property
     def skipped(self) -> list[Skipped]:
-        """Every item left out of the search, with the reason."""
-        return [Skipped(*item) for item in self._code_base.skipped]
+        """Every item left out of the search: its name, the unsupported construct and the line."""
+        encoded = self.source.encode()
+        return [
+            Skipped(name, kind, encoded.count(b"\n", 0, start) + 1)
+            for name, kind, start in self._code_base.skipped
+        ]
 
     @property
     def rule_count(self) -> int:

@@ -74,7 +74,8 @@ def test_a_user_error_prints_one_line_and_returns_one(capsys, argv):
 
 def test_a_skipped_function_is_reported_on_stderr(capsys):
     code, out, err = run(capsys, "-e", "int g() { goto end; end: return 1; }", "?a + ?b")
-    assert code == 0 and out == "0 matches\n" and err.startswith("skipped ")
+    assert code == 0 and out == "0 matches\n"
+    assert err.startswith("skipped g: ") and err.rstrip().endswith("at line 1")
 
 
 @pytest.fixture(scope="session")
@@ -188,3 +189,25 @@ def test_a_limit_too_big_for_the_native_layer_is_one_error_line(capsys, tmp_path
     rules.write_text(json.dumps([MUL_TWO]))
     code, _, err = run(capsys, "-e", MUL, "--rules", str(rules), "--node-limit", "9" * 25, "?a + ?b")
     assert code == 1 and err.startswith("error: ") and "Traceback" not in err
+
+
+SKIPPED_SPEC = (
+    'source: {embedded: "int ok() { return 1; }\\nint g() { goto end; end: return 2; }\\n"}\n'
+    'pattern: {statement: "... return ?x; ..."}\n'
+)
+
+
+def test_a_spec_with_a_skipped_function_exits_one_and_names_it(capsys, tmp_path):
+    spec = tmp_path / "job.yml"
+    spec.write_text(SKIPPED_SPEC)
+    code, out, err = run(capsys, "--spec", str(spec))
+    assert code == 1 and out == ""
+    assert err.startswith("error: function g skipped: unsupported ") and "at line 2" in err
+
+
+def test_allow_skipped_in_a_spec_keeps_exit_zero_and_prints_the_skip(capsys, tmp_path):
+    spec = tmp_path / "job.yml"
+    spec.write_text(SKIPPED_SPEC + "config: {allow-skipped: true}\n")
+    code, out, err = run(capsys, "--spec", str(spec))
+    assert code == 0 and out.startswith("1 match")
+    assert err.startswith("skipped g: ") and err.rstrip().endswith("at line 2")

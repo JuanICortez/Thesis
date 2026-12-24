@@ -10,7 +10,7 @@ from ._native import (
     compile_expr_pattern,
     compile_stmts_pattern,
 )
-from .dsl.errors import SpecError
+from .dsl.errors import SkippedError, SpecError
 from .dsl.spec import Limits, Outcome, SearchSpec, Source
 from .patterns import ExprPattern, StatementPattern
 from .results import Match, Span, StatementMatch
@@ -31,6 +31,7 @@ __all__ = [
     "SaturationReport",
     "SearchError",
     "SearchSpec",
+    "SkippedError",
     "Searcher",
     "Source",
     "Span",

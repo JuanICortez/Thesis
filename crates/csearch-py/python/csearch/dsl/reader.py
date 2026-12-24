@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StrictFloat,
     StrictInt,
     StrictStr,
@@ -40,7 +41,7 @@ def _c_checked[T](value: T, compile_it: Callable[[T], object]) -> T:
 
 
 class ConfigModel(_Model):
-    """The `config` section: the saturation limits, each optional."""
+    """The `config` section: the saturation limits and `allow-skipped`, each optional."""
 
     node_limit: StrictInt = Field(
         default=Limits.node_limit, alias="node-limit", ge=0, le=LIMIT_MAX
@@ -55,6 +56,8 @@ class ConfigModel(_Model):
         le=LIMIT_MAX,
         allow_inf_nan=False,
     )
+
+    allow_skipped: StrictBool = Field(default=False, alias="allow-skipped")
 
     def to_limits(self) -> Limits:
         """The section as `Limits`."""
@@ -163,6 +166,7 @@ class SpecFile(_Model):
             self.pattern.to_pattern(),
             rules,
             self.config.to_limits(),
+            self.config.allow_skipped,
         )
 
 

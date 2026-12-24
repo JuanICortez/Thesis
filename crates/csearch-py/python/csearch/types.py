@@ -20,10 +20,11 @@ class NativeRule(TypedDict):
 
 
 class Skipped(NamedTuple):
-    """An item left out of the search: its name (if it has one) and why."""
+    """An item left out of the search: its name (if it has one), the unsupported construct and its 1-based line."""
 
     name: str | None
-    error: str
+    kind: str
+    line: int
 
 
 type OffsetPair = tuple[int, int]

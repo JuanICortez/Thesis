@@ -98,7 +98,7 @@ class Command:
             print(f"error: {error}", file=sys.stderr)
             return 1
         for skipped in outcome.searcher.skipped:
-            print(f"skipped {skipped.name}: {skipped.error}", file=sys.stderr)
+            print(f"skipped {skipped.name}: {skipped.kind} at line {skipped.line}", file=sys.stderr)
         self._warn(outcome.report)
         sys.stdout.write(MatchPrinter(outcome.searcher.source).render(outcome.groups))
         return 0
@@ -116,7 +116,7 @@ class Command:
             iter_limit=default.iter_limit if options.iter_limit is None else options.iter_limit,
             time_limit=default.time_limit if options.time_limit is None else options.time_limit,
         )
-        return SearchSpec(source, pattern, tuple(options.rules), limits)
+        return SearchSpec(source, pattern, tuple(options.rules), limits, allow_skipped=True)
 
     @staticmethod
     def _warn(report: SaturationReport | None) -> None:
