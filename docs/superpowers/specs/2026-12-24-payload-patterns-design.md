@@ -57,3 +57,27 @@ Python: a search of `printf("Inside\n");` against a source with one. Then re-run
 ## Left to the builder
 
 The exact error variants, and the property-test loop's size.
+
+## Results
+
+Measured 2026-12-24 by running the 34 specs of `corpus/` with `csearch --spec`, on `main` at `7262f35` (loud skips
+in) with the fork at `3faf46d` (before) and at the payload commits (after). Nothing else changed between the runs.
+
+| First outcome | Before | After |
+|---|---|---|
+| Error `FromSyntaxFailed([String("printf")])` (callee or string in a pattern) | 5 | **0** |
+| Runs, 0 matches | 7 | 12 |
+| Runs, matches | 3 | 3 |
+| Error, pattern fragment `Constant` (char or string constant) | 2 | 2 |
+| Error, pattern fragment `ArrayRef` | 3 | 3 |
+| Error, pattern fragment `UnaryOp` | 2 | 2 |
+| Strict skip stops the run (`allow-skipped` needed) | 12 | 12 |
+
+The 5 that moved are `eqClass03` (`merged_and`, `merged_or`, `two_guards`) and `eqClass07` (`distributive`,
+`idempotent`). They now load and search and find nothing, because the target holds the merged or reduced form of the
+pattern: an equivalence, so a rule or a pass (roadmap G6), not a parser gap. The `unsupported Constant` errors are
+character constants (G4), not strings: strings lower fine. Both `eqClass06` specs (`read_*`, the `increment`
+callee) are among the 12 that a strict skip stops, so their callee gap cannot be measured until those skips are
+allowed or modelled; the callee parse itself is covered by the unit tests.
+
+Reproduce: `.tmp/run-corpus.sh OUT` (not committed; it loops `csearch --spec` over `corpus/*/*.yml`).
