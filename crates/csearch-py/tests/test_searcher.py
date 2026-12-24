@@ -191,3 +191,8 @@ def test_a_call_with_a_string_matches_only_that_call():
 def test_a_string_with_a_quote_and_a_nul_matches():
     source = 'int main() { printf("a\\"b\\0c"); return 0; }'
     assert len(Searcher.from_source(source).search_stmts('... printf("a\\"b\\0c"); ...')) == 1
+
+
+def test_a_string_with_brackets_and_parens_matches():
+    source = 'int main() { printf("a[%d] (x := 1)"); return 0; }'
+    assert len(Searcher.from_source(source).search_stmts('... printf("a[%d] (x := 1)"); ...')) == 1
