@@ -12,14 +12,24 @@ pub enum SearchError {
 
 /// Parses `text`, rejecting empty, unbalanced or substitution input the fork would panic on.
 pub(crate) fn parse_pattern(text: &str) -> Result<Pattern<CSubset>, SearchError> {
-    if text.contains(['[', ']']) || text.contains(":=") {
-        return Err(SearchError::Pattern(format!(
-            "substitution patterns cannot be searched: {text:?}"
-        )));
-    }
     let mut depth = 0usize;
-    for c in text.chars() {
+    let mut chars = text.chars().peekable();
+    let mut in_string = false;
+    while let Some(c) = chars.next() {
+        if in_string {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
         match c {
+            '"' => in_string = true,
+            '[' | ']' => return Err(substitution(text)),
+            ':' if chars.peek() == Some(&'=') => return Err(substitution(text)),
             '(' => depth += 1,
             ')' => depth = depth.checked_sub(1).ok_or_else(|| unbalanced(text))?,
             _ => {}
@@ -50,6 +60,10 @@ pub(crate) fn body_order(node: &CSubset) -> Option<&PartialOrder> {
         CSubset::Body(body) => Some(&body.elem),
         _ => None,
     }
+}
+
+fn substitution(text: &str) -> SearchError {
+    SearchError::Pattern(format!("substitution patterns cannot be searched: {text:?}"))
 }
 
 fn unbalanced(text: &str) -> SearchError {

@@ -90,3 +90,34 @@ fn a_repeated_variable_needs_the_same_class() {
 fn an_empty_unit_has_no_matches() {
     assert!(code_base("").search_expr("(add ?a ?b)").unwrap().is_empty());
 }
+
+fn found(src: &str, fragment: &str) -> usize {
+    let compiled = crate::pattern::compile_expr_pattern(fragment).expect(fragment);
+    code_base(src).search_expr(&compiled.items[0]).expect(fragment).len()
+}
+
+#[test]
+fn a_call_pattern_finds_the_call_and_not_another_callee() {
+    let src = "int f(int a) { return g(a, 1); }";
+    assert_eq!(found(src, "g(__w0, 1)"), 1);
+    assert_eq!(found(src, "h(__w0, 1)"), 0);
+}
+
+#[test]
+fn a_callee_named_like_a_node_is_still_a_call() {
+    assert_eq!(found("int f(int a) { return add(a, 1); }", "add(__w0, 1)"), 1);
+}
+
+#[test]
+fn a_string_holding_brackets_parens_or_an_assignment_arrow_is_searchable() {
+    for text in ["x[%d]", "(", "a)", "v := 1", "(call"] {
+        let src = format!("int f() {{ return g(\"{text}\"); }}");
+        assert_eq!(found(&src, &format!("g(\"{text}\")")), 1, "{text}");
+        assert_eq!(found(&src, "g(\"other\")"), 0, "{text}");
+    }
+}
+
+#[test]
+fn a_bracket_outside_a_string_is_still_a_substitution_error() {
+    assert!(code_base("int f() { return 1; }").search_expr("(add ?a[?b := ?c] 1)").is_err());
+}

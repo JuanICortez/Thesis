@@ -235,3 +235,13 @@ fn an_error_after_a_rewritten_statement_reports_fragment_offsets() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_call_with_a_string_compiles_to_call_and_str() {
+    assert_eq!(expr(r#"printf("a b")"#).items, [r#"(call printf (str "a b"))"#]);
+}
+
+#[test]
+fn an_unterminated_string_is_a_pattern_error() {
+    assert!(compile_expr_pattern("printf(\"abc)").is_err());
+}
