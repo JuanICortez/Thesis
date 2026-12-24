@@ -125,6 +125,12 @@ def test_a_skipped_line_counts_bytes_not_characters():
     [skipped] = Searcher.from_source(source).skipped
     assert skipped.line == 2
 
+def test_a_skipped_item_has_a_name_and_an_error():
+    [skipped] = Searcher.from_source("int g() { goto end; end: return 1; }").skipped
+    assert skipped.name == "g" and skipped.error
+    name, error = skipped
+    assert (name, error) == (skipped.name, skipped.error)
+
 
 IFS = (
     "int f(int a, int c, int d) {\n    if (a > 0) {\n        c = 1;\n        d = 2;\n"
