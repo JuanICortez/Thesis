@@ -179,3 +179,15 @@ def test_a_block_without_an_ellipsis_is_positional_for_now():
     assert len(s.search_stmts("... if (?c) { ?l = 1; ?m = 2; } ...")) == 1
     # The order-free-bodies branch turns this into a match.
     assert s.search_stmts("... if (?c) { ?m = 2; ?l = 1; } ...") == []
+
+
+def test_a_call_with_a_string_matches_only_that_call():
+    source = 'int main() { printf("Inside\\n"); puts("Inside\\n"); return 0; }'
+    s = Searcher.from_source(source)
+    assert len(s.search_stmts('... printf("Inside\\n"); ...')) == 1
+    assert s.search_stmts('... puts("Other\\n"); ...') == []
+
+
+def test_a_string_with_a_quote_and_a_nul_matches():
+    source = 'int main() { printf("a\\"b\\0c"); return 0; }'
+    assert len(Searcher.from_source(source).search_stmts('... printf("a\\"b\\0c"); ...')) == 1
