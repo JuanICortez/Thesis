@@ -112,3 +112,52 @@ fn a_unit_with_nothing_lowered_has_no_statement_matches() {
     let src = "int f(void) { goto end; return 0; }";
     assert_eq!(statements(src, &["...", ASSIGN, "..."]), 0);
 }
+
+/// Compiles the C statement list `fragment` the way the Python layer does and searches `src` with it.
+fn found(src: &str, fragment: &str) -> usize {
+    let compiled = crate::pattern::compile_stmts_pattern(fragment).expect(fragment);
+    let tokens: Vec<String> = compiled
+        .items
+        .iter()
+        .map(|item| {
+            let mut item = item.clone();
+            for (slot, identifier) in &compiled.binders {
+                item = item.replace(&format!("(var {slot})"), &format!("?{identifier}"));
+            }
+            item.replace("(call __ellipsis)", "...")
+        })
+        .collect();
+    let refs: Vec<&str> = tokens.iter().map(String::as_str).collect();
+    code_base(src).search_statements(&refs).expect("searches").len()
+}
+
+/// A nested body in a pattern prints without edges, so only a code body with no edges between its
+/// statements matches it; the edges a fragment's own classification computes never reach the search.
+#[test]
+fn a_nested_body_pattern_matches_only_a_code_body_without_edges() {
+    let pattern = "__ellipsis(); if (__w9) { *__w0 = 1; *__w1 = 2; } __ellipsis();";
+    let arrays = "void f(int x) { int a[4]; int b[4]; if (x) { a[0] = 1; b[0] = 2; } }";
+    let pointers = "void f(int x, int *a, int *b) { if (x) { a[0] = 1; b[0] = 2; } }";
+    assert_eq!(found(arrays, pattern), 1);
+    assert_eq!(found(pointers, pattern), 0);
+}
+
+#[test]
+fn a_store_through_a_pointer_is_found_by_its_pattern() {
+    let has = "void f(int *p) { *p = 1; }";
+    let other = "void f(int *p) { *p = 2; }";
+    assert_eq!(found(has, "*__w0 = 1;"), 1);
+    assert_eq!(found(other, "*__w0 = 1;"), 0);
+}
+
+#[test]
+fn an_address_taken_by_a_call_is_found_by_its_pattern() {
+    let code = "void f(void) { int x; scanf(\"%d\", &x); }";
+    assert_eq!(found(code, "__ellipsis(); scanf(\"%d\", &__w0); __ellipsis();"), 1);
+}
+
+#[test]
+fn an_index_in_a_pattern_matches_an_index_in_the_code() {
+    let code = "void f(int *a) { a[3] = 0; }";
+    assert_eq!(found(code, "__ellipsis(); __w0[__w1] = 0; __ellipsis();"), 1);
+}
