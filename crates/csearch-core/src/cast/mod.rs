@@ -345,6 +345,12 @@ pub enum ExprKind {
         args: Vec<Expression>,
     },
 
+    /// `&e`, where `e` is a variable or a dereference.
+    AddrOf(Box<Expression>),
+
+    /// `*e`, as a value or as an assignment target.
+    Deref(Box<Expression>),
+
     /// An expression stage 1 does not model yet. See [`StmtKind::Unsupported`].
     Unsupported {
         kind: String,
@@ -469,6 +475,7 @@ fn collect_in_expression(expression: &Expression, out: &mut Vec<Unsupported>) {
                 collect_in_expression(arg, out);
             }
         }
+        ExprKind::AddrOf(inner) | ExprKind::Deref(inner) => collect_in_expression(inner, out),
         ExprKind::Variable(_) | ExprKind::Int(_) | ExprKind::String(_) => {}
     }
 }

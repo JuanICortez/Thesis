@@ -259,6 +259,12 @@ fn expression_node(expression: &Expression, spans: Spans) -> Node {
             spans,
             args.iter().map(|arg| expression_node(arg, spans)).collect(),
         ),
+        ExprKind::AddrOf(inner) => {
+            Node::new("AddrOf".to_string(), span, spans, vec![expression_node(inner, spans)])
+        }
+        ExprKind::Deref(inner) => {
+            Node::new("Deref".to_string(), span, spans, vec![expression_node(inner, spans)])
+        }
         ExprKind::Unsupported { kind } => {
             Node::leaf(format!("Unsupported expression {kind}"), span, spans)
         }

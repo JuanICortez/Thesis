@@ -187,6 +187,10 @@ fn walk_expression(expression: &Expression, out: &mut Summary) {
             walk_expression(lhs, out);
             walk_expression(rhs, out);
         }
+        ExprKind::AddrOf(inner) | ExprKind::Deref(inner) => {
+            walk_expression(inner, out);
+            out.touch_everything();
+        }
         ExprKind::Unsupported { .. } => out.touch_everything(),
         ExprKind::Int(_) | ExprKind::String(_) => {}
     }

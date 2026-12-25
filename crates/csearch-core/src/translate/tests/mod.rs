@@ -3,6 +3,7 @@
 mod control_flow;
 mod expressions;
 mod items;
+mod memory;
 mod statements;
 
 use super::build_translation_unit;

@@ -60,6 +60,10 @@ pub(in crate::subset) fn lower_expression(
             );
             Ok(assemble(node, span, args))
         }
+        ExprKind::AddrOf(_) | ExprKind::Deref(_) => Err(UnsupportedError {
+            kind: if matches!(expression.kind, ExprKind::AddrOf(_)) { "AddrOf" } else { "Deref" }.to_string(),
+            span,
+        }),
         ExprKind::Unsupported { kind } => Err(UnsupportedError {
             kind: kind.clone(),
             span,
