@@ -5,6 +5,7 @@ mod expressions;
 mod items;
 mod memory;
 mod statements;
+mod storage;
 
 use super::build_translation_unit;
 use crate::cast::{collect_unsupported, Function, TranslationUnit};

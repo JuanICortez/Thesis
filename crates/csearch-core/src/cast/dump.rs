@@ -531,6 +531,7 @@ TranslationUnit
                         span,
                     },
                     span,
+                    storage: Default::default(),
                 }),
                 span,
             )],

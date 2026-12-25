@@ -70,12 +70,23 @@ impl TranslationUnit {
     }
 }
 
+/// What a declarator says a name holds. A role of the name, not a type of any expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Storage {
+    Scalar,
+    Pointer,
+    /// An array with this many dimensions.
+    Array(usize),
+}
+
 #[derive(Debug, Clone)]
 pub struct Function {
     pub name: Identifier,
     pub params: Vec<Identifier>,
     pub body: Compound,
     pub span: Span,
+    /// The storage kind of every parameter and local; a name that is absent has unknown storage.
+    pub storage: std::collections::HashMap<Identifier, Storage>,
 }
 
 #[derive(Debug, Clone)]
