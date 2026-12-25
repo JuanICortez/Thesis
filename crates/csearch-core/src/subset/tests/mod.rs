@@ -16,6 +16,8 @@ use slotted_egraphs::{EGraph, MultiBind, PartialOrder, RecExpr, Slot, Symbol};
 
 mod deps;
 
+mod memory;
+
 mod summary;
 
 mod lower_tu;
