@@ -186,3 +186,25 @@ fn a_rewritten_index_maps_back_to_the_original_text() {
     let original = out.map.to_original(Span::new(start, start + "*((a) + (i))".len()));
     assert_eq!(&src[original.start..original.end], "a[i]");
 }
+
+#[test]
+fn compound_assignment_and_increment_on_a_memory_target_are_desugared() {
+    let cases = [
+        ("a[i] += 1;", "*((a) + (i)) = *((a) + (i)) + (1);"),
+        ("*p += 2;", "*p = *p + (2);"),
+        ("a[i]++;", "*((a) + (i)) = *((a) + (i)) + 1;"),
+        ("(*p)--;", "(*p) = (*p) - 1;"),
+    ];
+    for (statement, expected) in cases {
+        let out = rewritten(&format!("void f(int *a, int *p, int i) {{ {statement} }}"));
+        assert!(out.contains(expected), "{statement}: {out}");
+    }
+}
+
+#[test]
+fn a_memory_target_with_an_effect_is_not_desugared() {
+    for statement in ["a[g()] += 1;", "a[i++] += 1;", "*p++ += 1;", "a[i = 2]++;"] {
+        let out = rewritten(&format!("void f(int *a, int *p, int i) {{ {statement} }}"));
+        assert!(out.contains("+= 1") || out.contains("++;"), "{statement}: {out}");
+    }
+}

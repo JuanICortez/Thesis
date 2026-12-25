@@ -1686,10 +1686,13 @@ TranslationUnit
 TranslationUnit
 └─ Function f params: [p]
    └─ Compound
-      ├─ CompoundAssign Add
+      ├─ Assign
       │  ├─ Deref
       │  │  └─ Variable p
-      │  └─ Int 1
+      │  └─ BinaryOp Add
+      │     ├─ Deref
+      │     │  └─ Variable p
+      │     └─ Int 1
       └─ Return
          └─ Int 0
 

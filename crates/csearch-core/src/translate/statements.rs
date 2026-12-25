@@ -64,6 +64,9 @@ impl ASTBuilder {
     pub(super) fn build_statement(&self, node: &Node) -> Vec<Statement> {
         let span = span_of(node);
         match &node.kind {
+            Kind::Decl { ty, .. } if has_variable_dimension(ty) => {
+                vec![Statement::new(StmtKind::Unsupported { kind: "vla".to_string() }, span)]
+            }
             Kind::Decl {
                 name: Some(name),
                 init,
@@ -189,4 +192,20 @@ impl ASTBuilder {
         };
         Statement::new(kind, span)
     }
+}
+
+/// True when an array dimension of the declarator `ty` reads a variable, as in `int a[n]`.
+fn has_variable_dimension(ty: &Node) -> bool {
+    let mut declarator = ty;
+    while let Kind::ArrayDecl { ty: inner, dim, .. } = &declarator.kind {
+        let mut reads_variable = false;
+        if let Some(dim) = dim {
+            dim.walk(&mut |n| reads_variable |= matches!(n.kind, Kind::Id { .. }));
+        }
+        if reads_variable {
+            return true;
+        }
+        declarator = inner;
+    }
+    false
 }
