@@ -4,7 +4,7 @@ fn edges(src: &str) -> Vec<(usize, usize)> {
     let unit = build_translation_unit(src);
     let function = unit.functions().next().expect("a function");
     let declared = function.params.iter().cloned().collect();
-    order_of(&function.body.statements, &declared)
+    order_of(&function.body.statements, &declared, &MemoryFacts::of_function(function))
         .edges
         .into_iter()
         .collect()
@@ -159,4 +159,53 @@ fn explicit_names_survive_an_unbounded_set() {
         edges("int f(int c) { if (c) { goto end; t = y; } y = 1; return 0; }"),
         vec![(0, 1), (0, 2)]
     );
+}
+
+/// The body edges of the first function after the source rewrite, so `a[i]` is already `*(a + i)`.
+fn memory_edges(src: &str) -> Vec<(usize, usize)> {
+    dependencies_of(&function_of(src)).order.edges.into_iter().collect()
+}
+
+#[test]
+fn two_arrays_commute_and_the_read_waits_for_both() {
+    let edges = memory_edges(
+        "void f(int a[], int b[], int x, int y) { scanf(\"%d\", &x); a[0] = x; b[0] = 5; y = a[0] + b[0]; }",
+    );
+    assert_eq!(edges, vec![(0, 1), (1, 3), (2, 3)]);
+}
+
+#[test]
+fn a_store_through_a_pointer_orders_against_the_cell_it_was_initialised_from() {
+    let edges = memory_edges("void f(int y, int z) { int *p = &y; *p = 1; z = y; }");
+    assert!(edges.contains(&(1, 2)), "{edges:?}");
+}
+
+#[test]
+fn a_plain_local_is_untouched_by_a_pointer_store() {
+    let edges = memory_edges("void f(int *p, int u, int w) { u = 5; *p = 1; w = u; }");
+    assert_eq!(edges, vec![(0, 2)]);
+}
+
+#[test]
+fn two_unrelated_pointers_may_alias() {
+    let edges = memory_edges("void f(int *q, int *r, int y) { *q = 1; y = *r; }");
+    assert!(edges.contains(&(0, 1)), "{edges:?}");
+}
+
+#[test]
+fn a_store_and_a_load_through_an_undeclared_name_stay_ordered() {
+    let edges = memory_edges("void f(int *p, int y) { *p = 1; y = g[0]; }");
+    assert!(edges.contains(&(0, 1)), "{edges:?}");
+}
+
+#[test]
+fn a_call_given_a_pointer_orders_against_a_pointer_store() {
+    let edges = memory_edges("void f(int *q, int *p) { g(q); *p = 1; }");
+    assert!(edges.contains(&(0, 1)), "{edges:?}");
+}
+
+#[test]
+fn a_call_given_a_scalar_or_a_constant_leaves_stores_alone() {
+    assert_eq!(memory_edges("void f(int n, int *p) { g(n); *p = 1; }"), vec![]);
+    assert_eq!(memory_edges("void f(int a[]) { g(1); a[0] = 2; }"), vec![]);
 }
