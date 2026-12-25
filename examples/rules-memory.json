@@ -1,0 +1,12 @@
+[
+  {
+    "name": "deref-addr",
+    "lhs": "(deref (addr ?a))",
+    "rhs": "?a"
+  },
+  {
+    "name": "addr-deref",
+    "lhs": "(addr (deref ?a))",
+    "rhs": "?a"
+  }
+]

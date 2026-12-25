@@ -247,3 +247,28 @@ fn a_divisor_written_as_arithmetic_is_nonzero_after_folding() {
     cb.saturate(&SaturationLimits::default()).unwrap();
     assert_eq!(count(&cb, "(mod ?p 2)"), 2);
 }
+
+fn memory_rules() -> Vec<RuleSpec> {
+    crate::rewrite::parse_rules_json(include_str!("../../../../../examples/rules-memory.json")).unwrap()
+}
+
+#[test]
+fn the_memory_example_file_holds_the_two_identity_rules() {
+    assert_eq!(
+        memory_rules(),
+        [
+            RuleSpec::new("deref-addr", "(deref (addr ?a))", "?a"),
+            RuleSpec::new("addr-deref", "(addr (deref ?a))", "?a"),
+        ]
+    );
+}
+
+#[test]
+fn deref_of_an_address_saturates_to_the_variable() {
+    let src = "int f(int x) { int *p = &x; return *(&x) + 1; }";
+    let mut cb = with_rules(src, &memory_rules());
+    assert_eq!(count(&cb, "(deref (addr ?a))"), 1);
+    assert_eq!(count(&cb, "(add (var $x) 1)"), 0);
+    cb.saturate(&SaturationLimits::default()).unwrap();
+    assert_eq!(count(&cb, "(add (var $x) 1)"), 1);
+}
