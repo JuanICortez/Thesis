@@ -39,6 +39,9 @@ define_language!(
         Fn(Symbol, AppliedId) = "fn",
         Unit(PartialOrder) = "unit",
 
+        Addr(AppliedId) = "addr",
+        Deref(AppliedId) = "deref",
+
         Call(Symbol, Vec<AppliedId>) = "call",
         Str(Symbol) = "str",
     }
