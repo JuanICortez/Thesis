@@ -38,7 +38,7 @@ fn local_declarations_record_their_kind() {
             Some(Storage::Pointer),
             Some(Storage::Scalar),
             Some(Storage::Pointer),
-            Some(Storage::Array(1)),
+            Some(Storage::PointerArray(1)),
             Some(Storage::Pointer),
         ]
     );
@@ -78,4 +78,18 @@ fn an_undeclared_name_and_the_function_itself_are_absent() {
     let source = "void f(void) { g = 1; }";
     assert_eq!(kinds(source, &["g", "f"]), [None, None]);
     assert!(first_function(&lower("int f(void) { return 0; }")).storage.is_empty());
+}
+
+#[test]
+fn an_array_whose_elements_are_pointers_is_its_own_kind() {
+    let source = "void f(int *a[3], int m[2][2], int *n[2][2]) { char *v[4]; }";
+    assert_eq!(
+        kinds(source, &["a", "m", "n", "v"]),
+        [
+            Some(Storage::PointerArray(1)),
+            Some(Storage::Array(2)),
+            Some(Storage::PointerArray(2)),
+            Some(Storage::PointerArray(1)),
+        ]
+    );
 }

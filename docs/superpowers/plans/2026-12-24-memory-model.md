@@ -24,7 +24,7 @@
 ## Review Focus
 
 - `scanf("%d", &x); y = x;` keeps `y = x` after the call; `*p = 1; z = y;` keeps the order when `p` was initialised from `&y` (`y` is a cell, so the store reaches it). Pinned in Tasks 4 and 6.
-- Storage kinds: `int *p` is `Pointer`, `int a[]` and `int a[10]` are `Array(1)`, `int m[3][3]` is `Array(2)`, `int *a[3]` is `Array(1)`, `int (*p)[3]` is `Pointer`; `f(n)` with a `Scalar` `n` touches nothing. Pinned in Tasks 3b, 5 and 6.
+- Storage kinds: `int *p` is `Pointer`, `int a[]` and `int a[10]` are `Array(1)`, `int m[3][3]` is `Array(2)`, `int *a[3]` is `PointerArray(1)`, `int (*p)[3]` is `Pointer`; `f(n)` with a `Scalar` `n` touches nothing. Pinned in Tasks 3b, 5 and 6.
 - Two accesses through two region names commute; an access through a pointer orders against both and against every address-taken variable. Pinned in Task 6.
 - A pointer parameter and a global pointer never become regions, so `*q = 1; y = *r` stays ordered. Pinned in Tasks 4 and 6.
 - `*(i + a)`, `*(a + i * 2)` and `*(a + b)` (two region names) classify as the spec says. Pinned in Task 4.

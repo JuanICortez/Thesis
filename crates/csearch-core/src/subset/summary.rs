@@ -254,6 +254,12 @@ fn classify_argument(arg: &Expression, facts: &MemoryFacts, out: &mut Summary) {
                 out.reads.insert(&NameSet::region_of(name));
                 out.writes.insert(&NameSet::region_of(name));
             }
+            // The callee may follow a stored pointer to anything.
+            Some(Storage::PointerArray(_)) => {
+                out.reads.insert(&NameSet::region_of(name));
+                out.writes.insert(&NameSet::region_of(name));
+                touch_every_pointee(out);
+            }
             Some(Storage::Pointer) | None => touch_every_pointee(out),
         },
         ExprKind::Deref(_) | ExprKind::Call { .. } => touch_every_pointee(out),

@@ -28,7 +28,7 @@ impl MemoryFacts {
     pub fn of_function(function: &Function) -> MemoryFacts {
         let mut facts = MemoryFacts { storage: function.storage.clone(), ..MemoryFacts::default() };
         let arrays: Vec<Identifier> =
-            function.storage.iter().filter(|(_, s)| matches!(s, Storage::Array(_))).map(|(n, _)| n.clone()).collect();
+            function.storage.iter().filter(|(_, s)| s.rank().is_some()).map(|(n, _)| n.clone()).collect();
         facts.bases.extend(arrays);
         facts.walk_compound(&function.body);
         facts
@@ -41,7 +41,7 @@ impl MemoryFacts {
 
     /// True when `name` is an array.
     pub fn is_region(&self, name: &Identifier) -> bool {
-        matches!(self.storage_of(name), Some(Storage::Array(_)))
+        self.storage_of(name).and_then(Storage::rank).is_some()
     }
 
     /// True when the address of `name` is taken.
@@ -76,7 +76,7 @@ impl MemoryFacts {
             ExprKind::Variable(name) if self.is_region(name) => Some((name.clone(), 0)),
             ExprKind::Deref(inner) => {
                 let (region, level) = self.address_into(inner)?;
-                let Some(Storage::Array(rank)) = self.storage_of(&region) else { return None };
+                let rank = self.storage_of(&region)?.rank()?;
                 (level + 1 < rank).then_some((region, level + 1))
             }
             _ => None,

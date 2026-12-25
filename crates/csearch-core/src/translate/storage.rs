@@ -22,7 +22,11 @@ fn storage_of(ty: &Node) -> Option<Storage> {
                 rank += 1;
                 inner = next;
             }
-            Some(Storage::Array(rank))
+            if matches!(inner.kind, Kind::PtrDecl { .. }) {
+                Some(Storage::PointerArray(rank))
+            } else {
+                Some(Storage::Array(rank))
+            }
         }
         Kind::TypeDecl { ty, .. } => match &ty.kind {
             Kind::IdentifierType { names } if names.iter().all(|n| BUILTIN_TYPES.contains(&n.as_str())) => {

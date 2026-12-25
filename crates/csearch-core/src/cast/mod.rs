@@ -77,6 +77,18 @@ pub enum Storage {
     Pointer,
     /// An array with this many dimensions.
     Array(usize),
+    /// An array with this many dimensions whose elements are pointers.
+    PointerArray(usize),
+}
+
+impl Storage {
+    /// The number of dimensions when this is an array of either kind.
+    pub fn rank(self) -> Option<usize> {
+        match self {
+            Storage::Array(rank) | Storage::PointerArray(rank) => Some(rank),
+            Storage::Scalar | Storage::Pointer => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

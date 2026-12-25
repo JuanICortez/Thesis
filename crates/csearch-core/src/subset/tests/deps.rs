@@ -209,3 +209,15 @@ fn a_call_given_a_scalar_or_a_constant_leaves_stores_alone() {
     assert_eq!(memory_edges("void f(int n, int *p) { g(n); *p = 1; }"), vec![]);
     assert_eq!(memory_edges("void f(int a[]) { g(1); a[0] = 2; }"), vec![]);
 }
+
+#[test]
+fn a_call_given_an_array_of_pointers_orders_against_what_the_pointers_reach() {
+    let edges = memory_edges("void f(void) { int *q[3]; int y; q[0] = &y; g(q); y = 3; }");
+    assert!(edges.contains(&(3, 4)), "{edges:?}");
+}
+
+#[test]
+fn a_call_given_an_array_of_integers_still_touches_only_that_array() {
+    let edges = memory_edges("void f(int *p) { int q[3]; int y; g(q); y = 3; }");
+    assert!(!edges.contains(&(2, 3)), "{edges:?}");
+}

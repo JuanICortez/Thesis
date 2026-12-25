@@ -75,7 +75,8 @@ the existing arithmetic rules apply inside the offset.
 and of every declaration in the body. `Storage` is `Scalar`, `Pointer` or `Array(rank)`, read from the outermost node of
 treecparser's declarator: `TypeDecl` is `Scalar`, `PtrDecl` is `Pointer` (so `int (*p)[3]` and `int **pp` too),
 and a chain of `ArrayDecl` is `Array(n)` with `n` the number of consecutive `ArrayDecl` (so `int a[]` and `int a[10]` are
-`Array(1)`, `int m[3][3]` is `Array(2)`, and `int *a[3]` is `Array(1)` whose elements are pointers). A name
+`Array(1)`, `int m[3][3]` is `Array(2)`, and `int *a[3]` is `PointerArray(1)`, an array whose elements are pointers;
+a `PointerArray` is a region for access purposes). A name
 absent from the table (a global, an extern, a typedef'd type, a pattern slot) has **unknown** storage and is treated as
 a pointer, the sound default. A name declared twice with different kinds is recorded as `Pointer`.
 
@@ -154,7 +155,8 @@ C unless a pointer joins them, and then the base is a pointer and touches everyt
 - **Call arguments** (Juan, 2026-12-24: sound; refined 2026-12-25 by the storage kinds). A variable argument whose
   storage is `Scalar` touches nothing. A `Pointer` variable, or a name with no table entry, may carry a pointer, so
   the call touches `Unknown`, every cell and every region, and is an effect. Also precise: `&x` touches cell `x`; an
-  `Array` name touches that region; `&*(e)` is the pointer `e`, classified as `e` is; constants and strings touch
+  `Array` name touches that region, and a `PointerArray` name touches that region and every pointee (the callee may
+follow a stored pointer); `&*(e)` is the pointer `e`, classified as `e` is; constants and strings touch
   nothing.
 
 ### Equivalences
@@ -211,3 +213,16 @@ between its statements), which is a limit of compound patterns and not of this m
 
 Reproduce: `.tmp/run-corpus-g3.sh $PWD/.tmp/corpus-after-g3.txt` (not committed; the script loops `csearch --spec` over
 `corpus/*/*.yml` and needs an absolute output path).
+
+## Known limits (from the final review, 2026-12-25)
+
+- Array parameters (`int a[]`) are regions, so two of them are assumed not to overlap. In C they are pointers and a
+  caller may pass the same array twice; Juan to decide whether parameters should stay regions.
+- A nested `(body ...)` pattern matches only a code body with no edge between its statements. G3 gives memory
+  statements more edges (every pointer store), so compound patterns over pointer code rarely match; the next
+  compound-pattern item (an order-free branch) is the remedy.
+- The index rewrite `*(($A) + ($I))` is not parenthesised as a whole, so `p[0]++`, `a[i].x` and `fp[i](1)` regroup
+  as `*(…++)`, `*(…).x`, `*(…)(1)`. Every one of those forms is unsupported anyway, so the error stays loud with
+  the wrong node kind. Wrapping the template as `(*(($A) + ($I)))` would fix it.
+- Integer typedefs (`size_t`, `uint8_t`) are recorded as `Pointer`, and a dimension that is a constant name
+  (`int a[N]`) is reported as `vla`.
