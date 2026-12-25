@@ -175,3 +175,39 @@ Results section, as for G2.
 
 Where the address-taken and assigned-base sets live (a small struct passed to the sweep), the exact place type
 (`Place` enum versus encoded names), and error wording.
+
+## Results
+
+Measured 2026-12-25 by running the 34 specs of `corpus/` with `csearch --spec` on the `memory-model` branch (Task 9
+commit `4150a40`), against the same loop run after G2 (`2026-12-24-payload-patterns-design.md`). Nothing else changed.
+
+| First outcome | After G2 | After G3 |
+|---|---|---|
+| Strict skip stops the run (`allow-skipped` needed) | 12 | **4** |
+| Runs, 0 matches | 12 | 19 |
+| Runs, matches | 3 | 7 |
+| Error, pattern fragment `ArrayRef` | 3 | **0** |
+| Error, pattern fragment `UnaryOp` | 2 | 2 |
+| Error, pattern fragment `Constant` (char constant) | 2 | 2 |
+
+The 11 that moved:
+
+- `op_mult_example02`, `op_sum_example02`, `op_sum_example03`, `op_sum_example04` (strict skip to matches): the
+  compound assignments and increments on the target now desugar and load, so the plain pattern finds them.
+- `op_mult_example03`, `read_example02`, `read_example03`, `if_example02` (strict skip to 0 matches): they load and
+  search; the target holds an equivalent form (a rule or a pass, roadmap G6), not a gap in the model.
+- `two_fors_example02`, `example02` and `exchange_if_for_example02` of `eqClass05` (pattern `ArrayRef` error to 0
+  matches): the index in the pattern is accepted; the target holds the other form.
+
+Remaining blockers, by first error: `simple_example02` and `simple_example02_wrong_values` stop on a unary minus
+(`UnaryOp`, G4); `assign_example02` on a `TernaryOp`; `assign_example03` on a `Switch`. The two `UnaryOp` pattern
+errors (`associative`, `DeMorgan`) are `!` / `-` in the pattern (G4) and the two `Constant` errors are character
+constants (G4).
+
+Two things G3 added beyond the plan, both needed for the corpus to load: the compound-assignment and increment
+rewrite rules now accept a memory target without side effects (`a[i] += 1`, `*p += 1`, `a[i]++`), and a pattern's own
+order edges were found not to reach the search at all (a nested body pattern matches only a code body with no edges
+between its statements), which is a limit of compound patterns and not of this model.
+
+Reproduce: `.tmp/run-corpus-g3.sh $PWD/.tmp/corpus-after-g3.txt` (not committed; the script loops `csearch --spec` over
+`corpus/*/*.yml` and needs an absolute output path).
