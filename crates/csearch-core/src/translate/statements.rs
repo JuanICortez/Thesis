@@ -168,7 +168,10 @@ impl ASTBuilder {
         // It is *not* desugared here either: that duplicates the lhs, and
         // only stage 2 is allowed to rewrite.
         let target = self.build_expression(lvalue);
-        let kind = if !matches!(target.kind, ExprKind::Variable(_) | ExprKind::Deref(_)) {
+        let kind = if !matches!(
+            target.kind,
+            ExprKind::Variable(_) | ExprKind::Deref(_) | ExprKind::Unsupported { .. }
+        ) {
             StmtKind::Unsupported { kind: "assign_target".to_string() }
         } else if op == CAssignOp::Assign {
             StmtKind::Assign {

@@ -1684,7 +1684,8 @@ TranslationUnit
 └─ Function f params: [p]
    └─ Compound
       ├─ CompoundAssign Add
-      │  ├─ Unsupported expression UnaryOp
+      │  ├─ Deref
+      │  │  └─ Variable p
       │  └─ Int 1
       └─ Return
          └─ Int 0
