@@ -32,7 +32,8 @@ const PREC_RELATIONAL: u8 = 6;
 const PREC_SHIFT: u8 = 7;
 const PREC_ADDITIVE: u8 = 8;
 const PREC_MULTIPLICATIVE: u8 = 9;
-const PRIMARY: u8 = 10;
+const PREC_UNARY: u8 = 10;
+const PRIMARY: u8 = 11;
 
 /// Prints `unit` as compilable C.
 ///
@@ -264,7 +265,19 @@ fn print_expression(expression: &Expression) -> String {
                 .join(", ");
             format!("{}({})", callee.0, args)
         }
+        ExprKind::AddrOf(inner) => format!("&{}", unary_operand(inner)),
+        ExprKind::Deref(inner) => format!("*{}", unary_operand(inner)),
         ExprKind::Unsupported { kind } => format!("/* unsupported: {kind} */"),
+    }
+}
+
+/// The operand of a prefix operator, parenthesised when it binds looser than the operator.
+fn unary_operand(inner: &Expression) -> String {
+    let text = print_expression(inner);
+    if precedence(inner) < PREC_UNARY {
+        format!("({text})")
+    } else {
+        text
     }
 }
 
@@ -289,6 +302,7 @@ fn precedence(expression: &Expression) -> u8 {
     match &expression.kind {
         ExprKind::BinaryOp { op, .. } => op_precedence(op),
         ExprKind::Int(value) if *value < 0 => PREC_NEGATIVE_LITERAL,
+        ExprKind::AddrOf(_) | ExprKind::Deref(_) => PREC_UNARY,
         _ => PRIMARY,
     }
 }
@@ -382,6 +396,25 @@ mod tests {
             printed("int f(void) { return 1; } int g(void) { return 2; }"),
             "int f(void) {\n    return 1;\n}\n\nint g(void) {\n    return 2;\n}\n",
         );
+    }
+
+    /// Addresses and dereferences print so that re-parsing gives the same text.
+    #[test]
+    fn memory_expressions_round_trip() {
+        let cases = [
+            "*p = &x;",
+            "y = *(a + i);",
+            "y = *(a + i) + 1;",
+            "p = &*q;",
+            "*p = *q;",
+            "y = *(*(a + i) + j);",
+        ];
+        for body in cases {
+            let source = format!("void f(int *p, int *q, int *a, int x, int y, int i, int j) {{ {body} }}");
+            let once = printed(&source);
+            assert_eq!(printed(&once), once, "{body}");
+            assert!(once.contains(body.trim_end_matches(';')), "{body}: {once}");
+        }
     }
 
     /// Parentheses appear exactly where dropping them would change the tree,

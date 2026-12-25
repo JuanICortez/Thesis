@@ -6,7 +6,20 @@ rule:
     selector: assignment_expression
 constraints:
   L:
-    kind: identifier
+    any:
+      - kind: identifier
+      - all:
+          - any:
+              - kind: subscript_expression
+              - kind: pointer_expression
+              - kind: parenthesized_expression
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: call_expression
+                  - kind: update_expression
+                  - kind: assignment_expression
 fix: $L = $L + ($R)
 ---
 id: compound-assign-sub
@@ -17,7 +30,20 @@ rule:
     selector: assignment_expression
 constraints:
   L:
-    kind: identifier
+    any:
+      - kind: identifier
+      - all:
+          - any:
+              - kind: subscript_expression
+              - kind: pointer_expression
+              - kind: parenthesized_expression
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: call_expression
+                  - kind: update_expression
+                  - kind: assignment_expression
 fix: $L = $L - ($R)
 ---
 id: compound-assign-mul
@@ -28,7 +54,20 @@ rule:
     selector: assignment_expression
 constraints:
   L:
-    kind: identifier
+    any:
+      - kind: identifier
+      - all:
+          - any:
+              - kind: subscript_expression
+              - kind: pointer_expression
+              - kind: parenthesized_expression
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: call_expression
+                  - kind: update_expression
+                  - kind: assignment_expression
 fix: $L = $L * ($R)
 ---
 id: compound-assign-div
@@ -39,5 +78,18 @@ rule:
     selector: assignment_expression
 constraints:
   L:
-    kind: identifier
+    any:
+      - kind: identifier
+      - all:
+          - any:
+              - kind: subscript_expression
+              - kind: pointer_expression
+              - kind: parenthesized_expression
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: call_expression
+                  - kind: update_expression
+                  - kind: assignment_expression
 fix: $L = $L / ($R)

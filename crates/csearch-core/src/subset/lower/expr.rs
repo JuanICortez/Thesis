@@ -60,6 +60,14 @@ pub(in crate::subset) fn lower_expression(
             );
             Ok(assemble(node, span, args))
         }
+        ExprKind::AddrOf(inner) => {
+            let inner = lower_expression(inner, names)?;
+            Ok(assemble(CSubset::Addr(placeholder()), span, vec![inner]))
+        }
+        ExprKind::Deref(inner) => {
+            let inner = lower_expression(inner, names)?;
+            Ok(assemble(CSubset::Deref(placeholder()), span, vec![inner]))
+        }
         ExprKind::Unsupported { kind } => Err(UnsupportedError {
             kind: kind.clone(),
             span,

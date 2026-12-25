@@ -237,6 +237,7 @@ fn negative_literals_round_trip() {
                     span,
                 },
                 span,
+                storage: Default::default(),
             }),
             span,
         )],

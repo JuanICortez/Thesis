@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use super::deps::{dependencies_of, order_of, Dependencies, Order};
 use super::lower::{lower_expression, lower_function, Lowered, Names, UnsupportedError};
 use super::lower::{lower_translation_unit, LoweredUnit};
+use super::memory::MemoryFacts;
 use super::summary::{of_statement, NameSet, Summary};
 
 use crate::analysis::CAnalysis;
@@ -15,6 +16,8 @@ use crate::span::{Span, SpanTree};
 use slotted_egraphs::{EGraph, MultiBind, PartialOrder, RecExpr, Slot, Symbol};
 
 mod deps;
+
+mod memory;
 
 mod summary;
 

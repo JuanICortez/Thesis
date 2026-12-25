@@ -1,0 +1,6 @@
+id: index-to-deref
+language: c
+rule:
+  kind: subscript_expression
+  pattern: $A[$I]
+fix: "*(($A) + ($I))"

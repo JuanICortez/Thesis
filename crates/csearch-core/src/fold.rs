@@ -84,6 +84,7 @@ fn fold_expression(expression: &mut Expression) {
             }
         }
         ExprKind::Call { args, .. } => args.iter_mut().for_each(fold_expression),
+        ExprKind::AddrOf(inner) | ExprKind::Deref(inner) => fold_expression(inner),
         ExprKind::Variable(_)
         | ExprKind::Int(_)
         | ExprKind::String(_)

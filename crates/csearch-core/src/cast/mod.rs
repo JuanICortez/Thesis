@@ -70,12 +70,38 @@ impl TranslationUnit {
     }
 }
 
+/// What a declarator says a name holds. A role of the name, not a type of any expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Storage {
+    Scalar,
+    Pointer,
+    /// An array with this many dimensions.
+    Array(usize),
+    /// An array with this many dimensions whose elements are pointers.
+    PointerArray(usize),
+}
+
+impl Storage {
+    /// The number of dimensions when this is an array of either kind.
+    pub fn rank(self) -> Option<usize> {
+        match self {
+            Storage::Array(rank) | Storage::PointerArray(rank) => Some(rank),
+            Storage::Scalar | Storage::Pointer => None,
+        }
+    }
+}
+
+/// The storage kind of each named parameter and local of a function.
+pub type StorageTable = std::collections::HashMap<Identifier, Storage>;
+
 #[derive(Debug, Clone)]
 pub struct Function {
     pub name: Identifier,
     pub params: Vec<Identifier>,
     pub body: Compound,
     pub span: Span,
+    /// The storage kind of every parameter and local; a name that is absent has unknown storage.
+    pub storage: StorageTable,
 }
 
 #[derive(Debug, Clone)]
@@ -345,6 +371,12 @@ pub enum ExprKind {
         args: Vec<Expression>,
     },
 
+    /// `&e`, where `e` is a variable or a dereference.
+    AddrOf(Box<Expression>),
+
+    /// `*e`, as a value or as an assignment target.
+    Deref(Box<Expression>),
+
     /// An expression stage 1 does not model yet. See [`StmtKind::Unsupported`].
     Unsupported {
         kind: String,
@@ -469,6 +501,7 @@ fn collect_in_expression(expression: &Expression, out: &mut Vec<Unsupported>) {
                 collect_in_expression(arg, out);
             }
         }
+        ExprKind::AddrOf(inner) | ExprKind::Deref(inner) => collect_in_expression(inner, out),
         ExprKind::Variable(_) | ExprKind::Int(_) | ExprKind::String(_) => {}
     }
 }

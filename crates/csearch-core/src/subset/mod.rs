@@ -2,6 +2,7 @@
 
 pub mod deps;
 pub mod lower;
+pub mod memory;
 pub mod summary;
 
 #[cfg(test)]
