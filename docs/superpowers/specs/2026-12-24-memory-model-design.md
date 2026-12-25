@@ -1,6 +1,6 @@
 # Memory in the CSubset: addresses, dereferences and arrays (G3)
 
-Status: **draft, awaiting Juan's approval** (builder check done; call-argument rule decided by Juan). Roadmap item G3 of `2026-12-23-corpus-gaps-roadmap.md`.
+Status: **approved 2026-12-24, amended 2026-12-25** (storage kinds, decision 4; patterns keep the default). Roadmap item G3 of `2026-12-23-corpus-gaps-roadmap.md`.
 
 ## Intent
 
@@ -16,6 +16,9 @@ corpus: most of the 12 specs that a strict skip stops, and the remaining `UnaryO
 2. Arrays are written as pointer arithmetic: `a[i]` becomes `*(a + i)` by a **source-rewrite rule**; there is no index
    node. `a[i][j]` becomes `*(*(a + i) + j)`.
 3. Ordering precision is **option 2, regions by base name** (below), not "everything" and not a points-to analysis.
+4. (2026-12-25) Each name has a **storage kind** read from its declarator, kept in a per-function table. It replaces the
+   "never assigned" heuristic for regions, makes call arguments exact, and gives arrays a rank. Expressions stay
+   kind-free; patterns change nothing (see "Storage kinds").
 
 ## Goals, non-goals, anti-goals
 
@@ -32,7 +35,8 @@ unsupported construct stays an explicit, named error).
 
 ## Constraints
 
-- No C types in the CAst or the ABT (`cast-does-not-model-types`): roles are decided from how a name is used.
+- No C types in the CAst or the ABT (`cast-does-not-model-types`): expressions carry no type. A name's storage kind
+  (scalar, pointer, array rank) is a role in a per-function side table, not a type of any expression.
 - No fixpoint, no CFG, no SSA (`abt-dag-encoding`): the summary stays one syntactic pass per statement.
 - `&&` / `||` operand order stays unmodelled; no rule may reorder their operands (unchanged).
 - Everything unsupported remains a loud error (`loud-skips`).
@@ -60,10 +64,24 @@ the existing arithmetic rules apply inside the offset.
   left child is already an expression e-class.
 - Source rewrite: one rule, `$A[$I]` to `*($A + $I)`, in the phase that runs to a fixed point so nested indexing
   rewrites fully. Spans map back to the original text as for the existing rules.
-- Declarations: `int a[10];`, `int *p;` and `int *p = &y;` declare the name only; the declarator's shape is dropped
-  (no types). Parameters declared `int *p` or `int a[]` keep the name.
+- Declarations: `int a[10];`, `int *p;` and `int *p = &y;` declare the name; the declarator is reduced to a storage
+  kind (next section) and the rest of its shape is dropped. Parameters declared `int *p` or `int a[]` do the same.
 - Patterns (`compile_*_pattern`, Python) reach the same lowering, so `*p`, `&x` and `a[i]` in a pattern work with no
   extra code.
+
+### Storage kinds
+
+`Function` gains `storage: HashMap<Identifier, Storage>`, filled by `translate/` from the declarators of the parameters
+and of every declaration in the body. `Storage` is `Scalar`, `Pointer` or `Array(rank)`, read from the outermost node of
+treecparser's declarator: `TypeDecl` is `Scalar`, `PtrDecl` is `Pointer` (so `int (*p)[3]` and `int **pp` too),
+and a chain of `ArrayDecl` is `Array(n)` with `n` the number of consecutive `ArrayDecl` (so `int a[]` and `int a[10]` are
+`Array(1)`, `int m[3][3]` is `Array(2)`, and `int *a[3]` is `Array(1)` whose elements are pointers). A name
+absent from the table (a global, an extern, a typedef'd type, a pattern slot) has **unknown** storage and is treated as
+a pointer, the sound default. A name declared twice with different kinds is recorded as `Pointer`.
+
+Only the summary (`subset/summary.rs`) and the sweep read the table. It never reaches an expression, a rewrite rule
+or an e-class. A parameter or local of a shape the reduction cannot represent (a function pointer, a struct) stays
+an unsupported construct, as today.
 
 ### Ordering: cells and regions
 
@@ -74,12 +92,12 @@ The statement summary (`subset/summary.rs`) tracks places instead of bare names.
   `x` through its name touches the variable `x` and the cell `x` as the same thing;
 - a **region** `a`: the storage behind a base `a` in `*(a + e)` or `*a`.
 
-A base is a **region** when it is declared in this function, has no initialiser, and is never assigned. An array name
-qualifies, since an array cannot be assigned. Every other base is a **pointer** and what it points to is unknown: a
-parameter, a name not declared here (a global or extern), a declared name with an initialiser (`int *p = &y;`,
-`char s[] = "abc"`), and a name that is assigned anywhere (`p = a`, `p = p + 1`, `p = f()`; compound assignment and
-`++` desugar to plain assignment first, so they count). Cells and regions are one namespace per name: `&a` of a
-region base touches region `a`.
+A base is a **region** when its storage is `Array(n)` (a local array or an array parameter such as `int a[]`; the
+language does not let an array name be assigned). Every other base is a **pointer** and what it points to is unknown:
+`Pointer` storage, a `Scalar` used as an address, and a name with no table entry. Reassigning or initialising a pointer
+changes nothing, so there is no assigned-base analysis. Cells and regions are one namespace per name: `&a` of a region
+base touches region `a`. A declaration of an array with a string initialiser (`char s[] = "abc"`) also writes its
+region.
 
 | Statement | Reads | Writes |
 |---|---|---|
@@ -102,38 +120,42 @@ C unless a pointer joins them, and then the base is a pointer and touches everyt
 
 ### Rules settled after the builder check (the author's calls, Juan may overrule)
 
-- **Finding the base of `*(e)`.** Flatten `e` over `+` and `-`. If exactly one leaf is a region name, the access is
-  precise on that region and every other leaf is an integer offset (their reads count; a deref inside an offset is
-  allowed). `*(i + a)` and `*(a + i * 2)` are therefore precise. If no leaf, or more than one, is a region name, the
-  access goes through a pointer and touches everything. So `*(*(a + i) + j)` (a 2D access) has a non-name base: the
-  outer deref is a pointer access. This makes 2D accesses full barriers, which is sound for both `int a[3][3]` and
-  `int *a[3]` (they are indistinguishable without types); the inner `*(a + i)` stays precise. Recording the array rank
-  from the declarator would recover the precision; it is a later refinement if the corpus needs it.
+- **Finding the base of `*(e)`.** Flatten `e` over `+` and `-`. A leaf is an *address into region `a` at level k* when it
+  is the region name `a` (level 0), or a `Deref` whose operand is an address into `a` at level k-1, provided k is below
+  `a`'s rank. If exactly one leaf is such an address, the access is precise on region `a` and every other leaf is an
+  integer offset (their reads count; a deref inside an offset is allowed). `*(i + a)` and `*(a + i * 2)` are precise.
+  If no leaf, or more than one, is an address into a region, the access goes through a pointer and touches
+  everything. With the rank, `a[i][j]` on `int m[3][3]` (rank 2) is precise on `m`, while on `int *a[3]` (rank 1) the
+  inner `*(a + i)` is an element, a pointer value, so the outer deref is a pointer access.
 - **The place `Unknown`.** Memory the function cannot name (what a parameter or global pointer reaches). A pointer
   store or a call that may carry a pointer writes `Unknown` plus every cell and every region; a pointer load reads the
   same. This also covers two pointers that alias (`*p = 1; y = *q`) with no enumeration of names.
 - **The universe.** The per-function pre-pass collects the address-taken names and every base name (declared or not)
   and hands them to `expand` in `subset/deps.rs`, so "every cell and region" includes names the sweep has not met yet.
 - **Initialiser lists** (`int a[3] = {1,2,3};`) and **variable-length sizes** that read variables (`int a[n]`) are named
-  errors. A constant size is dropped. `sizeof`, casts and `NULL` stay unsupported. `int *p, q;` already splits into
-  one declaration per name. Pointer and array parameters (`int *p`, `int a[]`, `int a[10][10]`, `int **pp`) keep the
-  name only.
+  errors. A constant size is dropped (the rank is kept). `sizeof`, casts and `NULL` stay unsupported. `int *p, q;`
+  already splits into one declaration per name, each with its own kind (`p` is `Pointer`, `q` is `Scalar`). Pointer and
+  array parameters (`int *p`, `int a[]`, `int a[10][10]`, `int **pp`) are recorded in the table.
 - **Effects inside a target or index.** `a[f()] += 1` and `a[i++] += 1` stay named errors (the desugaring must not
   duplicate a call or an increment; the plan verifies how `desugar_compound_assign` guards this today). `a[i++]` and
   `*p++` stay named errors. A deref under `&&` / `||` loads; the existing rule that nothing reorders their operands
   covers it.
-- **Patterns.** A fragment is classified over the fragment alone, and a base declared outside it is undeclared there,
-  hence a pointer. A pattern slot used as a base is a pointer. A pattern therefore never claims more independence than
-  the code around it could. The plan must verify in which direction a pattern's order edges constrain a match before
-  this is final.
+- **Patterns** (Juan, 2026-12-25). A fragment is wrapped in a function and goes through the same translate and lower
+  path as real code, so its table comes from the declarations the fragment itself contains (`int a[10]; a[i] = 0;`
+  works exactly as in code). A name the fragment does not declare has unknown storage and is a pointer: treecparser's
+  output for `*q` or `q[i]` shows only the use, which cannot tell an array from a pointer, so nothing is inferred from
+  use. Patterns need no precision, and the dependency calculation is NOT made optional for them. The plan verifies in
+  which direction a pattern's extra order edges constrain a match; if they block matches the code allows, the order
+  of remedies is: a smaller classification change for fragments, and only as a last resort skipping the dependency
+  edges for patterns.
 - **The source-rewrite rule** must give the same grouping for every `A` and `I` (`(p + 1)[0]`, `f(x)[i]`, `i[a]`,
   `a[i ? 1 : 2]`), so its template parenthesises where needed. It runs wherever the existing rules run; the plan
   verifies that the Python-path pattern fragments pass through it.
-- **Call arguments** (Juan, 2026-12-24: sound for now). Without types, any variable argument that is not a region name
-  may carry a pointer, so the call touches `Unknown`, every cell and every region, and is an effect. Precise
-  arguments: `&x` touches cell `x`; a bare region name touches that region; `&*(e)` is the pointer `e`, classified as
-  `e` is; constants and strings touch nothing. A refinement that classifies arguments by use (a name that is only ever
-  an integer) can replace this later without a redesign; it is not built now.
+- **Call arguments** (Juan, 2026-12-24: sound; refined 2026-12-25 by the storage kinds). A variable argument whose
+  storage is `Scalar` touches nothing. A `Pointer` variable, or a name with no table entry, may carry a pointer, so
+  the call touches `Unknown`, every cell and every region, and is an effect. Also precise: `&x` touches cell `x`; an
+  `Array` name touches that region; `&*(e)` is the pointer `e`, classified as `e` is; constants and strings touch
+  nothing.
 
 ### Equivalences
 
