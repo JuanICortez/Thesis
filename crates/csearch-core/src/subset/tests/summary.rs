@@ -112,9 +112,9 @@ fn an_unsupported_expression_may_write_anything() {
 }
 
 #[test]
-fn a_store_through_a_pointer_may_write_anything() {
+fn a_store_through_a_pointer_writes_every_pointee_inside_a_compound() {
     let set = statement_set("int f(int *p, int c) { if (c) { *p = 1; } return c; }", 0);
-    assert!(set.writes.is_unbounded());
+    assert!(set.writes.is_pointee() && !set.writes.is_unbounded());
 }
 
 #[test]
@@ -197,7 +197,94 @@ fn an_unsupported_statement_touches_everything() {
 }
 
 #[test]
-fn a_pointer_store_reads_and_writes_everything() {
+fn a_conditional_pointer_store_also_reads_every_pointee() {
     let set = statement_set("int f(int *p, int c) { if (c) { *p = 1; } return c; }", 0);
-    assert!(set.reads.is_unbounded() && set.writes.is_unbounded());
+    assert!(set.reads.is_pointee() && set.writes.is_pointee());
+}
+
+/// The summary of statement `index` of the first function, with facts built from that function.
+fn memory_summary(src: &str, index: usize) -> Summary {
+    let function = function_of(src);
+    let facts = crate::subset::memory::MemoryFacts::of_function(&function);
+    crate::subset::summary::of_statement_with(&function.body.statements[index], &facts)
+}
+
+#[test]
+fn a_store_into_a_region_writes_that_region_only() {
+    let s = memory_summary("void f(int v, int i) { int a[10]; a[i] = v; }", 1);
+    assert_eq!(named(&s.writes), names_of(&["*a"]));
+    assert_eq!(named(&s.reads), names_of(&["a", "i", "v"]));
+    assert!(!s.writes.is_pointee() && !s.effect);
+}
+
+#[test]
+fn a_load_from_a_region_reads_that_region() {
+    let s = memory_summary("void f(int i) { int a[10]; int y; y = a[i]; }", 2);
+    assert_eq!(named(&s.writes), names_of(&["y"]));
+    assert_eq!(named(&s.reads), names_of(&["a", "i", "*a"]));
+}
+
+#[test]
+fn a_store_through_a_pointer_writes_every_pointee() {
+    let s = memory_summary("void f(int *p, int v) { *p = v; }", 0);
+    assert!(s.writes.is_pointee() && !s.reads.is_pointee());
+    assert_eq!(named(&s.reads), names_of(&["p", "v"]));
+}
+
+#[test]
+fn a_load_through_a_pointer_reads_every_pointee() {
+    let s = memory_summary("void f(int *p) { int y; y = *p; }", 1);
+    assert!(s.reads.is_pointee() && !s.writes.is_pointee());
+    assert_eq!(named(&s.writes), names_of(&["y"]));
+}
+
+#[test]
+fn passing_an_address_writes_that_variable_and_is_an_effect() {
+    let s = memory_summary("void f(void) { int x; scanf(\"%d\", &x); }", 1);
+    assert!(s.effect && !s.writes.is_pointee());
+    assert_eq!(named(&s.writes), names_of(&["x"]));
+    assert!(named(&s.reads).contains(&id("x")));
+}
+
+#[test]
+fn passing_an_array_touches_its_region() {
+    let s = memory_summary("void f(void) { int a[4]; g(a); }", 1);
+    assert_eq!(named(&s.writes), names_of(&["*a"]));
+    assert!(s.effect);
+}
+
+#[test]
+fn passing_a_scalar_touches_no_memory() {
+    let s = memory_summary("void f(int n) { g(n); }", 0);
+    assert!(!s.reads.is_pointee() && !s.writes.is_pointee());
+    assert!(s.writes.is_empty());
+    assert_eq!(named(&s.reads), names_of(&["n"]));
+}
+
+#[test]
+fn passing_a_pointer_or_an_unknown_name_touches_every_pointee() {
+    for src in ["void f(int *q) { g(q); }", "void f(void) { g(gl); }"] {
+        let s = memory_summary(src, 0);
+        assert!(s.reads.is_pointee() && s.writes.is_pointee(), "{src}");
+        assert!(s.effect, "{src}");
+    }
+}
+
+#[test]
+fn passing_constants_and_strings_touches_nothing() {
+    let s = memory_summary("void f(void) { g(1, \"s\"); }", 0);
+    assert!(s.effect && s.writes.is_empty() && s.reads.is_empty());
+}
+
+#[test]
+fn taking_an_address_outside_a_call_writes_only_the_target() {
+    let s = memory_summary("void f(int *p) { int y; p = &y; }", 1);
+    assert_eq!(named(&s.writes), names_of(&["p"]));
+    assert!(!s.reads.is_pointee() && !s.writes.is_pointee());
+}
+
+#[test]
+fn passing_the_address_of_an_element_touches_its_region() {
+    let s = memory_summary("void f(void) { int a[4]; g(&a[1]); }", 1);
+    assert_eq!(named(&s.writes), names_of(&["*a"]));
 }

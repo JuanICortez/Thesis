@@ -9,13 +9,16 @@
 
 use std::collections::HashSet;
 
-use crate::cast::{Compound, ExprKind, Expression, Identifier, Statement, StmtKind};
+use super::memory::{Access, MemoryFacts};
+use crate::cast::{Compound, ExprKind, Expression, Identifier, Statement, StmtKind, Storage};
 
 /// A set of variable names, or every name at all once something opaque is met.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NameSet {
     names: HashSet<Identifier>,
     everything: bool,
+    /// Memory reached through a pointer: the sweep expands it to `Unknown`, every cell and every region.
+    pointee: bool,
 }
 
 impl NameSet {
@@ -34,8 +37,18 @@ impl NameSet {
         self.everything
     }
 
+    /// Whether the set stands for memory reached through a pointer.
+    pub fn is_pointee(&self) -> bool {
+        self.pointee
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.names.is_empty() && !self.everything
+        self.names.is_empty() && !self.everything && !self.pointee
+    }
+
+    /// The place standing for the storage behind the array `base`.
+    pub fn region_of(base: &Identifier) -> Identifier {
+        Identifier(format!("*{}", base.0))
     }
 
     fn insert(&mut self, name: &Identifier) {
@@ -49,6 +62,7 @@ impl NameSet {
     fn union(&mut self, other: &NameSet) {
         self.names.extend(other.names.iter().cloned());
         self.everything |= other.everything;
+        self.pointee |= other.pointee;
     }
 }
 
@@ -77,46 +91,56 @@ impl Summary {
 
 /// The summary of every statement in `compound`, nested ones included.
 pub fn of_compound(compound: &Compound) -> Summary {
+    of_compound_with(compound, &MemoryFacts::default())
+}
+
+/// The summary of `compound`, classifying memory accesses with `facts`.
+pub fn of_compound_with(compound: &Compound, facts: &MemoryFacts) -> Summary {
     let mut out = Summary::default();
-    walk_compound(compound, &mut out);
+    walk_compound(compound, facts, &mut out);
     out
 }
 
 /// The summary of `statement`, nested statements included.
 pub fn of_statement(statement: &Statement) -> Summary {
+    of_statement_with(statement, &MemoryFacts::default())
+}
+
+/// The summary of `statement`, classifying memory accesses with `facts`.
+pub fn of_statement_with(statement: &Statement, facts: &MemoryFacts) -> Summary {
     let mut out = Summary::default();
-    walk_statement(statement, &mut out);
+    walk_statement(statement, facts, &mut out);
     out
 }
 
-fn walk_compound(compound: &Compound, out: &mut Summary) {
+fn walk_compound(compound: &Compound, facts: &MemoryFacts, out: &mut Summary) {
     for statement in &compound.statements {
-        walk_statement(statement, out);
+        walk_statement(statement, facts, out);
     }
 }
 
-fn walk_statement(statement: &Statement, out: &mut Summary) {
+fn walk_statement(statement: &Statement, facts: &MemoryFacts, out: &mut Summary) {
     match &statement.kind {
         StmtKind::Declaration { name, value } => {
             if let Some(value) = value {
-                walk_expression(value, out);
+                walk_expression(value, facts, out);
             }
-            record_declaration(name, value.is_some(), out);
+            record_declaration(name, value.is_some(), facts, out);
         }
         StmtKind::Assign { lhs, rhs } => {
-            record_target(lhs, false, out);
-            walk_expression(rhs, out);
+            record_target(lhs, false, facts, out);
+            walk_expression(rhs, facts, out);
         }
         StmtKind::CompoundAssign { lhs, rhs, .. } => {
-            record_target(lhs, true, out);
-            walk_expression(rhs, out);
+            record_target(lhs, true, facts, out);
+            walk_expression(rhs, facts, out);
         }
-        StmtKind::IncDec { target, .. } => record_target(target, true, out),
-        StmtKind::ExprStmt(expression) => walk_expression(expression, out),
+        StmtKind::IncDec { target, .. } => record_target(target, true, facts, out),
+        StmtKind::ExprStmt(expression) => walk_expression(expression, facts, out),
         StmtKind::Return(value) => {
             out.effect = true;
             if let Some(value) = value {
-                walk_expression(value, out);
+                walk_expression(value, facts, out);
             }
         }
         StmtKind::Break | StmtKind::Continue => {}
@@ -127,7 +151,7 @@ fn walk_statement(statement: &Statement, out: &mut Summary) {
             // A conditional write lets the old value flow through, so a
             // compound also reads what it may write.
             let mut inner = Summary::default();
-            walk_compound_statement(statement, &mut inner);
+            walk_compound_statement(statement, facts, &mut inner);
             inner.reads.union(&inner.writes.clone());
             out.merge(&inner);
         }
@@ -136,22 +160,22 @@ fn walk_statement(statement: &Statement, out: &mut Summary) {
     }
 }
 
-fn walk_compound_statement(statement: &Statement, out: &mut Summary) {
+fn walk_compound_statement(statement: &Statement, facts: &MemoryFacts, out: &mut Summary) {
     match &statement.kind {
         StmtKind::If {
             condition,
             then_branch,
             else_branch,
         } => {
-            walk_expression(condition, out);
-            walk_compound(then_branch, out);
+            walk_expression(condition, facts, out);
+            walk_compound(then_branch, facts, out);
             if let Some(else_branch) = else_branch {
-                walk_compound(else_branch, out);
+                walk_compound(else_branch, facts, out);
             }
         }
         StmtKind::While { condition, body } | StmtKind::DoWhile { body, condition } => {
-            walk_expression(condition, out);
-            walk_compound(body, out);
+            walk_expression(condition, facts, out);
+            walk_compound(body, facts, out);
         }
         StmtKind::For {
             init,
@@ -160,50 +184,107 @@ fn walk_compound_statement(statement: &Statement, out: &mut Summary) {
             body,
         } => {
             for statement in init {
-                walk_statement(statement, out);
+                walk_statement(statement, facts, out);
             }
             if let Some(condition) = condition {
-                walk_expression(condition, out);
+                walk_expression(condition, facts, out);
             }
             for statement in step {
-                walk_statement(statement, out);
+                walk_statement(statement, facts, out);
             }
-            walk_compound(body, out);
+            walk_compound(body, facts, out);
         }
         _ => unreachable!("only compound statements are passed here"),
     }
 }
 
-fn walk_expression(expression: &Expression, out: &mut Summary) {
+/// Marks the memory a dereference of `operand` touches: its region, or every pointee.
+fn touch_memory(operand: &Expression, facts: &MemoryFacts, set: &mut NameSet) {
+    match facts.access(operand) {
+        Access::Region(base) => set.insert(&NameSet::region_of(&base)),
+        Access::Pointer => set.pointee = true,
+    }
+}
+
+fn walk_expression(expression: &Expression, facts: &MemoryFacts, out: &mut Summary) {
     match &expression.kind {
         ExprKind::Variable(name) => out.reads.insert(name),
         ExprKind::Call { args, .. } => {
             out.effect = true;
             for arg in args {
-                walk_expression(arg, out);
+                walk_expression(arg, facts, out);
+                classify_argument(arg, facts, out);
             }
         }
         ExprKind::BinaryOp { lhs, rhs, .. } => {
-            walk_expression(lhs, out);
-            walk_expression(rhs, out);
+            walk_expression(lhs, facts, out);
+            walk_expression(rhs, facts, out);
         }
-        ExprKind::AddrOf(inner) | ExprKind::Deref(inner) => {
-            walk_expression(inner, out);
-            out.touch_everything();
+        ExprKind::Deref(operand) => {
+            walk_expression(operand, facts, out);
+            touch_memory(operand, facts, &mut out.reads);
         }
+        // `&*e` is `e` and `&x` reads no memory: only the names in the operand count.
+        ExprKind::AddrOf(inner) => match &inner.kind {
+            ExprKind::Deref(operand) => walk_expression(operand, facts, out),
+            _ => walk_expression(inner, facts, out),
+        },
         ExprKind::Unsupported { .. } => out.touch_everything(),
         ExprKind::Int(_) | ExprKind::String(_) => {}
     }
 }
 
+/// Records the memory a call argument may let the callee read and write.
+fn classify_argument(arg: &Expression, facts: &MemoryFacts, out: &mut Summary) {
+    match &arg.kind {
+        ExprKind::AddrOf(inner) => match &inner.kind {
+            ExprKind::Variable(name) => {
+                out.reads.insert(name);
+                out.writes.insert(name);
+            }
+            ExprKind::Deref(operand) => {
+                touch_memory(operand, facts, &mut out.reads);
+                touch_memory(operand, facts, &mut out.writes);
+            }
+            _ => {}
+        },
+        ExprKind::Variable(name) => match facts.storage_of(name) {
+            Some(Storage::Scalar) => {}
+            Some(Storage::Array(_)) => {
+                out.reads.insert(&NameSet::region_of(name));
+                out.writes.insert(&NameSet::region_of(name));
+            }
+            Some(Storage::Pointer) | None => touch_every_pointee(out),
+        },
+        ExprKind::Deref(_) | ExprKind::Call { .. } => touch_every_pointee(out),
+        ExprKind::BinaryOp { lhs, rhs, .. } => {
+            classify_argument(lhs, facts, out);
+            classify_argument(rhs, facts, out);
+        }
+        ExprKind::Int(_) | ExprKind::String(_) | ExprKind::Unsupported { .. } => {}
+    }
+}
+
+fn touch_every_pointee(out: &mut Summary) {
+    out.reads.pointee = true;
+    out.writes.pointee = true;
+}
+
 /// Records the assignment target `target`, and also reads it when `reads_it`.
-/// One that is not a bare variable (`*p`, `a[i]`) may alias anything.
-fn record_target(target: &Expression, reads_it: bool, out: &mut Summary) {
+/// A store through a pointer touches its region or every pointee; any other target may alias anything.
+fn record_target(target: &Expression, reads_it: bool, facts: &MemoryFacts, out: &mut Summary) {
     match &target.kind {
         ExprKind::Variable(name) => {
             out.writes.insert(name);
             if reads_it {
                 out.reads.insert(name);
+            }
+        }
+        ExprKind::Deref(operand) => {
+            walk_expression(operand, facts, out);
+            touch_memory(operand, facts, &mut out.writes);
+            if reads_it {
+                touch_memory(operand, facts, &mut out.reads);
             }
         }
         _ => {
@@ -214,8 +295,11 @@ fn record_target(target: &Expression, reads_it: bool, out: &mut Summary) {
 }
 
 /// Records what declaring `name` contributes to the summary.
-fn record_declaration(name: &Identifier, has_initializer: bool, out: &mut Summary) {
+fn record_declaration(name: &Identifier, has_initializer: bool, facts: &MemoryFacts, out: &mut Summary) {
     if has_initializer {
         out.writes.insert(name);
+        if facts.is_region(name) {
+            out.writes.insert(&NameSet::region_of(name));
+        }
     }
 }
