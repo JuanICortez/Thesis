@@ -19,6 +19,8 @@ corpus: most of the 12 specs that a strict skip stops, and the remaining `UnaryO
 4. (2026-12-25) Each name has a **storage kind** read from its declarator, kept in a per-function table. It replaces the
    "never assigned" heuristic for regions, makes call arguments exact, and gives arrays a rank. Expressions stay
    kind-free; patterns change nothing (see "Storage kinds").
+5. (2026-12-25) Dependencies are decided from the function body alone: **two pointer parameters are taken not to alias
+   each other**, whatever a caller passes. An array parameter is a pointer, as in C.
 
 ## Goals, non-goals, anti-goals
 
@@ -93,11 +95,13 @@ The statement summary (`subset/summary.rs`) tracks places instead of bare names.
   `x` through its name touches the variable `x` and the cell `x` as the same thing;
 - a **region** `a`: the storage behind a base `a` in `*(a + e)` or `*a`.
 
-A base is a **region** when its storage is `Array(n)` (a local array or an array parameter such as `int a[]`; the
-language does not let an array name be assigned). Every other base is a **pointer** and what it points to is unknown:
-`Pointer` storage, a `Scalar` used as an address, and a name with no table entry. Reassigning or initialising a pointer
-changes nothing, so there is no assigned-base analysis. Cells and regions are one namespace per name: `&a` of a region
-base touches region `a`. A declaration of an array with a string initialiser (`char s[] = "abc"`) also writes its
+A base is a **region** when its storage is `Array(n)` or `PointerArray(n)` (a local array; the language does not let
+an array name be assigned), or when it is a **stable pointer**: a parameter of `Pointer` storage that the function
+never assigns, never redeclares and never takes the address of (`int *p`, and `int a[]`, which is the same
+parameter). A stable pointer is one region of rank 1, named `*p`: what it points to is its own memory, apart from
+every other parameter's and every local's. Every other base is a **pointer** and what it points to is unknown: a
+local pointer, a parameter the function assigns (`p = p + 1`, `p = a`), a `Scalar` used as an address, and a name with
+no table entry (a global). Cells and regions are one namespace per name: `&a` of a region base touches region `a`. A declaration of an array with a string initialiser (`char s[] = "abc"`) also writes its
 region.
 
 | Statement | Reads | Writes |
@@ -105,9 +109,12 @@ region.
 | `*(a + i) = v`, `a` a region | `a`, `i`, `v` | region `a` |
 | `y = *(a + i)`, `a` a region | `a`, `i`, region `a` | `y` |
 | `f(&x, a)` | `x`, `a` | cell `x`, region `a`; an effect |
-| `*p = v`, `p` a pointer | `p`, `v` | **every** cell and region |
-| `y = *p`, `p` a pointer | `p`, every cell and region | `y` |
-| a call passing a pointer `p` | `p` | every cell and region; an effect |
+| `*p = v`, `p` a stable pointer | `p`, `v` | region `*p` |
+| `y = *p`, `p` a stable pointer | `p`, region `*p` | `y` |
+| `*p = v`, `p` any other pointer | `p`, `v` | **every** cell and region |
+| `y = *p`, `p` any other pointer | `p`, every cell and region | `y` |
+| a call passing a stable pointer `p` | `p`, region `*p` | region `*p`; an effect |
+| a call passing any other pointer `p` | `p` | every cell and region; an effect |
 | `x = e` | what `e` reads | variable `x` (and the cell `x` if it is one) |
 
 "Every cell and region" is not "every variable": a plain local that is never address-taken is untouched by a store
@@ -153,8 +160,8 @@ C unless a pointer joins them, and then the base is a pointer and touches everyt
   `a[i ? 1 : 2]`), so its template parenthesises where needed. It runs wherever the existing rules run; the plan
   verifies that the Python-path pattern fragments pass through it.
 - **Call arguments** (Juan, 2026-12-24: sound; refined 2026-12-25 by the storage kinds). A variable argument whose
-  storage is `Scalar` touches nothing. A `Pointer` variable, or a name with no table entry, may carry a pointer, so
-  the call touches `Unknown`, every cell and every region, and is an effect. Also precise: `&x` touches cell `x`; an
+  storage is `Scalar` touches nothing. A stable pointer touches its own region `*p`. Any other `Pointer` variable, or a name with no table entry, may
+  carry a pointer, so the call touches `Unknown`, every cell and every region, and is an effect. Also precise: `&x` touches cell `x`; an
   `Array` name touches that region, and a `PointerArray` name touches that region and every pointee (the callee may
 follow a stored pointer); `&*(e)` is the pointer `e`, classified as `e` is; constants and strings touch
   nothing.
@@ -216,8 +223,8 @@ Reproduce: `.tmp/run-corpus-g3.sh $PWD/.tmp/corpus-after-g3.txt` (not committed;
 
 ## Known limits (from the final review, 2026-12-25)
 
-- Array parameters (`int a[]`) are regions, so two of them are assumed not to overlap. In C they are pointers and a
-  caller may pass the same array twice; Juan to decide whether parameters should stay regions.
+- Two pointer parameters are assumed not to alias (Juan, 2026-12-25): `f(int *a, int *b) { *a = 1; *b = 2; }` has no
+  edge, although a caller may pass the same memory twice. Revisit only if enough corpus examples need it.
 - A nested `(body ...)` pattern matches only a code body with no edge between its statements. G3 gives memory
   statements more edges (every pointer store), so compound patterns over pointer code rarely match; the next
   compound-pattern item (an order-free branch) is the remedy.

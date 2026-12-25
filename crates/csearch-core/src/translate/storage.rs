@@ -44,7 +44,12 @@ pub(super) fn storage_table(function: &Node) -> HashMap<Identifier, Storage> {
     if let Kind::FuncDef { decl, body, .. } = &function.kind {
         if let Kind::Decl { ty, .. } = &decl.kind {
             if let Kind::FuncDecl { args: Some(args), .. } = &ty.kind {
-                collect(args, &mut table);
+                // A parameter declared as an array is a pointer, as in C.
+                let mut params = HashMap::new();
+                collect(args, &mut params);
+                for (name, kind) in params {
+                    table.insert(name, if kind.rank().is_some() { Storage::Pointer } else { kind });
+                }
             }
         }
         collect(body, &mut table);

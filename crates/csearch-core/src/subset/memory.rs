@@ -18,9 +18,11 @@ pub enum Access {
 pub struct MemoryFacts {
     /// Variables whose address is taken with `&x`.
     pub cells: HashSet<Identifier>,
-    /// Variables that appear in a dereference operand, and every array.
+    /// Variables that appear in a dereference operand, every array and every stable pointer parameter.
     pub bases: HashSet<Identifier>,
     storage: HashMap<Identifier, Storage>,
+    /// Pointer parameters the function never assigns nor takes the address of.
+    stable: HashSet<Identifier>,
 }
 
 impl MemoryFacts {
@@ -30,8 +32,31 @@ impl MemoryFacts {
         let arrays: Vec<Identifier> =
             function.storage.iter().filter(|(_, s)| s.rank().is_some()).map(|(n, _)| n.clone()).collect();
         facts.bases.extend(arrays);
-        facts.walk_compound(&function.body);
+        let mut assigned = HashSet::new();
+        facts.walk_compound(&function.body, &mut assigned);
+        facts.stable = function
+            .params
+            .iter()
+            .filter(|p| facts.storage_of(p) == Some(Storage::Pointer) && !assigned.contains(*p) && !facts.cells.contains(*p))
+            .cloned()
+            .collect();
+        facts.bases.extend(facts.stable.iter().cloned());
         facts
+    }
+
+    /// True when `name` is a pointer parameter that is never reassigned, so what it points to is
+    /// taken to be its own memory, apart from every other parameter's and every local.
+    pub fn is_stable_pointer(&self, name: &Identifier) -> bool {
+        self.stable.contains(name)
+    }
+
+    /// The dimensions of the memory behind `name` when it names one region: an array, or a stable pointer.
+    fn region_rank(&self, name: &Identifier) -> Option<usize> {
+        if self.is_stable_pointer(name) {
+            Some(1)
+        } else {
+            self.storage_of(name).and_then(Storage::rank)
+        }
     }
 
     /// The storage kind a declarator gave `name`, if the function declares it.
@@ -73,43 +98,56 @@ impl MemoryFacts {
     /// The region a single leaf addresses: an array name, or an element that is itself a sub-array.
     fn leaf_address(&self, leaf: &Expression) -> Option<(Identifier, usize)> {
         match &leaf.kind {
-            ExprKind::Variable(name) if self.is_region(name) => Some((name.clone(), 0)),
+            ExprKind::Variable(name) if self.region_rank(name).is_some() => Some((name.clone(), 0)),
             ExprKind::Deref(inner) => {
                 let (region, level) = self.address_into(inner)?;
-                let rank = self.storage_of(&region)?.rank()?;
+                let rank = self.region_rank(&region)?;
                 (level + 1 < rank).then_some((region, level + 1))
             }
             _ => None,
         }
     }
 
-    fn walk_compound(&mut self, compound: &Compound) {
-        compound.statements.iter().for_each(|s| self.walk_statement(s));
+    fn walk_compound(&mut self, compound: &Compound, assigned: &mut HashSet<Identifier>) {
+        compound.statements.iter().for_each(|s| self.walk_statement(s, assigned));
     }
 
-    fn walk_statement(&mut self, statement: &Statement) {
+    /// Records into `assigned` every variable the statement assigns or declares.
+    fn walk_statement(&mut self, statement: &Statement, assigned: &mut HashSet<Identifier>) {
         match &statement.kind {
-            StmtKind::Declaration { value, .. } => value.iter().for_each(|e| self.walk_expression(e)),
+            StmtKind::Declaration { name, value } => {
+                assigned.insert(name.clone());
+                value.iter().for_each(|e| self.walk_expression(e));
+            }
             StmtKind::Assign { lhs, rhs } | StmtKind::CompoundAssign { lhs, rhs, .. } => {
+                if let ExprKind::Variable(name) = &lhs.kind {
+                    assigned.insert(name.clone());
+                }
                 self.walk_expression(lhs);
                 self.walk_expression(rhs);
             }
-            StmtKind::IncDec { target, .. } | StmtKind::ExprStmt(target) => self.walk_expression(target),
+            StmtKind::IncDec { target, .. } => {
+                if let ExprKind::Variable(name) = &target.kind {
+                    assigned.insert(name.clone());
+                }
+                self.walk_expression(target);
+            }
+            StmtKind::ExprStmt(target) => self.walk_expression(target),
             StmtKind::Return(value) => value.iter().for_each(|e| self.walk_expression(e)),
             StmtKind::If { condition, then_branch, else_branch } => {
                 self.walk_expression(condition);
-                self.walk_compound(then_branch);
-                else_branch.iter().for_each(|b| self.walk_compound(b));
+                self.walk_compound(then_branch, assigned);
+                else_branch.iter().for_each(|b| self.walk_compound(b, assigned));
             }
             StmtKind::For { init, condition, step, body } => {
-                init.iter().for_each(|s| self.walk_statement(s));
+                init.iter().for_each(|s| self.walk_statement(s, assigned));
                 condition.iter().for_each(|e| self.walk_expression(e));
-                step.iter().for_each(|s| self.walk_statement(s));
-                self.walk_compound(body);
+                step.iter().for_each(|s| self.walk_statement(s, assigned));
+                self.walk_compound(body, assigned);
             }
             StmtKind::While { condition, body } | StmtKind::DoWhile { body, condition } => {
                 self.walk_expression(condition);
-                self.walk_compound(body);
+                self.walk_compound(body, assigned);
             }
             StmtKind::Break | StmtKind::Continue | StmtKind::Unsupported { .. } => {}
         }

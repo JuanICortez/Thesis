@@ -260,6 +260,10 @@ fn classify_argument(arg: &Expression, facts: &MemoryFacts, out: &mut Summary) {
                 out.writes.insert(&NameSet::region_of(name));
                 touch_every_pointee(out);
             }
+            Some(Storage::Pointer) | None if facts.is_stable_pointer(name) => {
+                out.reads.insert(&NameSet::region_of(name));
+                out.writes.insert(&NameSet::region_of(name));
+            }
             Some(Storage::Pointer) | None => touch_every_pointee(out),
         },
         ExprKind::Deref(_) | ExprKind::Call { .. } => touch_every_pointee(out),

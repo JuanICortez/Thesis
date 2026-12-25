@@ -32,8 +32,33 @@ fn a_local_array_is_a_region_and_a_base() {
 }
 
 #[test]
-fn an_array_parameter_is_a_region() {
-    assert!(facts("int f(int a[]) { return a[0]; }").is_region(&id("a")));
+fn an_array_parameter_is_a_stable_pointer_not_a_region() {
+    let f = facts("int f(int a[]) { return a[0]; }");
+    assert!(!f.is_region(&id("a")));
+    assert!(f.is_stable_pointer(&id("a")));
+}
+
+#[test]
+fn a_parameter_the_function_never_assigns_is_stable() {
+    assert!(facts("void f(int *p) { *p = 1; }").is_stable_pointer(&id("p")));
+}
+
+#[test]
+fn an_assigned_or_address_taken_parameter_is_not_stable() {
+    for src in [
+        "void f(int *p) { p = p + 1; *p = 1; }",
+        "void f(int *p, int *q) { p = q; }",
+        "void f(int *p) { p++; }",
+        "void f(int *p) { g(&p); *p = 1; }",
+    ] {
+        assert!(!facts(src).is_stable_pointer(&id("p")), "{src}");
+    }
+}
+
+#[test]
+fn a_local_pointer_and_an_undeclared_name_are_never_stable() {
+    let f = facts("void f(void) { int y; int *p = &y; *p = 1; *g = 2; }");
+    assert!(!f.is_stable_pointer(&id("p")) && !f.is_stable_pointer(&id("g")));
 }
 
 #[test]
@@ -70,6 +95,14 @@ fn an_offset_around_one_region_name_is_precise() {
     for operand in ["a + i", "i + a", "a + i * 2", "a - 1"] {
         assert_eq!(access_of(decls, operand), Access::Region(id("a")), "{operand}");
     }
+}
+
+#[test]
+fn a_stable_pointer_parameter_is_its_own_region() {
+    let function = function_of("int f(int *p, int i) { return *(p + i); }");
+    let facts = MemoryFacts::of_function(&function);
+    let ExprKind::Deref(inner) = returned(&function).kind else { panic!("expected a deref") };
+    assert_eq!(facts.access(&inner), Access::Region(id("p")));
 }
 
 #[test]

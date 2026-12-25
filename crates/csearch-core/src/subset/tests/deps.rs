@@ -187,9 +187,20 @@ fn a_plain_local_is_untouched_by_a_pointer_store() {
 }
 
 #[test]
-fn two_unrelated_pointers_may_alias() {
-    let edges = memory_edges("void f(int *q, int *r, int y) { *q = 1; y = *r; }");
+fn two_pointer_parameters_are_taken_not_to_alias() {
+    assert_eq!(memory_edges("void f(int *q, int *r, int y) { *q = 1; y = *r; }"), vec![]);
+}
+
+#[test]
+fn accesses_through_the_same_pointer_parameter_stay_ordered() {
+    let edges = memory_edges("void f(int *p, int y) { *p = 1; y = *p; }");
     assert!(edges.contains(&(0, 1)), "{edges:?}");
+}
+
+#[test]
+fn an_assigned_pointer_may_alias_a_pointer_parameter() {
+    let edges = memory_edges("void f(int *q, int *w, int y) { w = q; *q = 1; y = *w; }");
+    assert!(edges.contains(&(1, 2)), "{edges:?}");
 }
 
 #[test]
@@ -199,9 +210,14 @@ fn a_store_and_a_load_through_an_undeclared_name_stay_ordered() {
 }
 
 #[test]
-fn a_call_given_a_pointer_orders_against_a_pointer_store() {
-    let edges = memory_edges("void f(int *q, int *p) { g(q); *p = 1; }");
-    assert!(edges.contains(&(0, 1)), "{edges:?}");
+fn a_call_given_a_pointer_parameter_leaves_another_parameters_memory_alone() {
+    assert_eq!(memory_edges("void f(int *q, int *p) { g(q); *p = 1; }"), vec![]);
+}
+
+#[test]
+fn a_call_given_a_pointer_orders_against_a_store_through_an_assigned_pointer() {
+    let edges = memory_edges("void f(int *q, int *p) { p = q; g(q); *p = 1; }");
+    assert!(edges.contains(&(1, 2)), "{edges:?}");
 }
 
 #[test]

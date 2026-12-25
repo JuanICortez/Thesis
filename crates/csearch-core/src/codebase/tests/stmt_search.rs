@@ -137,7 +137,7 @@ fn found(src: &str, fragment: &str) -> usize {
 fn a_nested_body_pattern_matches_only_a_code_body_without_edges() {
     let pattern = "__ellipsis(); if (__w9) { *__w0 = 1; *__w1 = 2; } __ellipsis();";
     let arrays = "void f(int x) { int a[4]; int b[4]; if (x) { a[0] = 1; b[0] = 2; } }";
-    let pointers = "void f(int x, int *a, int *b) { if (x) { a[0] = 1; b[0] = 2; } }";
+    let pointers = "void f(int x, int *a, int *b) { a = g(); b = h(); if (x) { a[0] = 1; b[0] = 2; } }";
     assert_eq!(found(arrays, pattern), 1);
     assert_eq!(found(pointers, pattern), 0);
 }

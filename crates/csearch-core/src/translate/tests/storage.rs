@@ -20,8 +20,8 @@ fn parameters_record_scalar_pointer_and_array_ranks() {
         [
             Some(Storage::Scalar),
             Some(Storage::Pointer),
-            Some(Storage::Array(1)),
-            Some(Storage::Array(2)),
+            Some(Storage::Pointer),
+            Some(Storage::Pointer),
             Some(Storage::Pointer),
         ]
     );
@@ -82,7 +82,7 @@ fn an_undeclared_name_and_the_function_itself_are_absent() {
 
 #[test]
 fn an_array_whose_elements_are_pointers_is_its_own_kind() {
-    let source = "void f(int *a[3], int m[2][2], int *n[2][2]) { char *v[4]; }";
+    let source = "void f(void) { int *a[3]; int m[2][2]; int *n[2][2]; char *v[4]; }";
     assert_eq!(
         kinds(source, &["a", "m", "n", "v"]),
         [
@@ -91,5 +91,14 @@ fn an_array_whose_elements_are_pointers_is_its_own_kind() {
             Some(Storage::PointerArray(2)),
             Some(Storage::PointerArray(1)),
         ]
+    );
+}
+
+#[test]
+fn an_array_parameter_is_a_pointer_as_in_c() {
+    let source = "void f(int a[], int m[3][3], int *c[3]) { }";
+    assert_eq!(
+        kinds(source, &["a", "m", "c"]),
+        [Some(Storage::Pointer), Some(Storage::Pointer), Some(Storage::Pointer)]
     );
 }

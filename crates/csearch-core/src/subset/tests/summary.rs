@@ -225,15 +225,30 @@ fn a_load_from_a_region_reads_that_region() {
 }
 
 #[test]
-fn a_store_through_a_pointer_writes_every_pointee() {
+fn a_store_through_a_stable_pointer_writes_only_its_own_region() {
     let s = memory_summary("void f(int *p, int v) { *p = v; }", 0);
+    assert!(!s.writes.is_pointee());
+    assert_eq!(named(&s.writes), names_of(&["*p"]));
+    assert_eq!(named(&s.reads), names_of(&["p", "v"]));
+}
+
+#[test]
+fn a_load_through_a_stable_pointer_reads_only_its_own_region() {
+    let s = memory_summary("void f(int *p) { int y; y = *p; }", 1);
+    assert!(!s.reads.is_pointee());
+    assert_eq!(named(&s.reads), names_of(&["p", "*p"]));
+}
+
+#[test]
+fn a_store_through_an_assigned_pointer_writes_every_pointee() {
+    let s = memory_summary("void f(int *p, int v) { p = p + 1; *p = v; }", 1);
     assert!(s.writes.is_pointee() && !s.reads.is_pointee());
     assert_eq!(named(&s.reads), names_of(&["p", "v"]));
 }
 
 #[test]
-fn a_load_through_a_pointer_reads_every_pointee() {
-    let s = memory_summary("void f(int *p) { int y; y = *p; }", 1);
+fn a_load_through_an_assigned_pointer_reads_every_pointee() {
+    let s = memory_summary("void f(int *p) { int y; p = p + 1; y = *p; }", 2);
     assert!(s.reads.is_pointee() && !s.writes.is_pointee());
     assert_eq!(named(&s.writes), names_of(&["y"]));
 }
@@ -262,9 +277,16 @@ fn passing_a_scalar_touches_no_memory() {
 }
 
 #[test]
-fn passing_a_pointer_or_an_unknown_name_touches_every_pointee() {
-    for src in ["void f(int *q) { g(q); }", "void f(void) { g(gl); }"] {
-        let s = memory_summary(src, 0);
+fn passing_a_stable_pointer_touches_its_own_region_and_is_an_effect() {
+    let s = memory_summary("void f(int *q) { g(q); }", 0);
+    assert!(!s.reads.is_pointee() && !s.writes.is_pointee() && s.effect);
+    assert_eq!(named(&s.writes), names_of(&["*q"]));
+}
+
+#[test]
+fn passing_an_assigned_pointer_or_an_unknown_name_touches_every_pointee() {
+    for (src, index) in [("void f(int *q) { q = q + 1; g(q); }", 1), ("void f(void) { g(gl); }", 0)] {
+        let s = memory_summary(src, index);
         assert!(s.reads.is_pointee() && s.writes.is_pointee(), "{src}");
         assert!(s.effect, "{src}");
     }
