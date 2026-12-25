@@ -1,9 +1,9 @@
 //! Per-function facts about memory: which variables have their address taken, which names are
 //! dereferenced, and which of them are arrays.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use crate::cast::{BinOp, Compound, ExprKind, Expression, Function, Identifier, Statement, StmtKind, Storage};
+use crate::cast::{BinOp, Compound, ExprKind, Expression, Function, Identifier, Statement, StmtKind, Storage, StorageTable};
 
 /// How the operand of a dereference is addressed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +20,7 @@ pub struct MemoryFacts {
     pub cells: HashSet<Identifier>,
     /// Variables that appear in a dereference operand, every array and every stable pointer parameter.
     pub bases: HashSet<Identifier>,
-    storage: HashMap<Identifier, Storage>,
+    storage: StorageTable,
     /// Pointer parameters the function never assigns nor takes the address of.
     stable: HashSet<Identifier>,
 }

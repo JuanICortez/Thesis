@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use treecparser::ast::{Kind, Node};
 
-use crate::cast::{Identifier, Storage};
+use crate::cast::{Identifier, Storage, StorageTable};
 
 const BUILTIN_TYPES: &[&str] = &[
     "void", "char", "short", "int", "long", "float", "double", "signed", "unsigned", "_Bool",
@@ -39,7 +39,7 @@ fn storage_of(ty: &Node) -> Option<Storage> {
 }
 
 /// Collects the kind of every parameter and local of the `FuncDef` `function`; a name declared with two kinds is a pointer.
-pub(super) fn storage_table(function: &Node) -> HashMap<Identifier, Storage> {
+pub(super) fn storage_table(function: &Node) -> StorageTable {
     let mut table = HashMap::new();
     if let Kind::FuncDef { decl, body, .. } = &function.kind {
         if let Kind::Decl { ty, .. } = &decl.kind {
@@ -58,7 +58,7 @@ pub(super) fn storage_table(function: &Node) -> HashMap<Identifier, Storage> {
 }
 
 /// Records every declaration under `node`, skipping function-pointer parameter lists and struct members.
-fn collect(node: &Node, table: &mut HashMap<Identifier, Storage>) {
+fn collect(node: &Node, table: &mut StorageTable) {
     if let Kind::Decl { name: Some(name), ty, .. } = &node.kind {
         if let Some(kind) = storage_of(ty) {
             let entry = table.entry(Identifier(name.clone())).or_insert(kind);

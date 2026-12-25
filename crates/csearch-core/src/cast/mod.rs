@@ -91,6 +91,9 @@ impl Storage {
     }
 }
 
+/// The storage kind of each named parameter and local of a function.
+pub type StorageTable = std::collections::HashMap<Identifier, Storage>;
+
 #[derive(Debug, Clone)]
 pub struct Function {
     pub name: Identifier,
@@ -98,7 +101,7 @@ pub struct Function {
     pub body: Compound,
     pub span: Span,
     /// The storage kind of every parameter and local; a name that is absent has unknown storage.
-    pub storage: std::collections::HashMap<Identifier, Storage>,
+    pub storage: StorageTable,
 }
 
 #[derive(Debug, Clone)]
