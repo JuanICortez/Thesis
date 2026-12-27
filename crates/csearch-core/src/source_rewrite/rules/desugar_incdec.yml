@@ -6,7 +6,20 @@ rule:
     - pattern: "$X++;"
 constraints:
   X:
-    kind: identifier
+    any:
+      - kind: identifier
+      - all:
+          - any:
+              - kind: subscript_expression
+              - kind: pointer_expression
+              - kind: parenthesized_expression
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: call_expression
+                  - kind: update_expression
+                  - kind: assignment_expression
 fix: "$X = $X + 1;"
 ---
 id: desugar-incdec-post-dec
@@ -17,7 +30,20 @@ rule:
     - pattern: "$X--;"
 constraints:
   X:
-    kind: identifier
+    any:
+      - kind: identifier
+      - all:
+          - any:
+              - kind: subscript_expression
+              - kind: pointer_expression
+              - kind: parenthesized_expression
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: call_expression
+                  - kind: update_expression
+                  - kind: assignment_expression
 fix: "$X = $X - 1;"
 ---
 id: desugar-incdec-pre-inc
@@ -28,7 +54,20 @@ rule:
     - pattern: "++$X;"
 constraints:
   X:
-    kind: identifier
+    any:
+      - kind: identifier
+      - all:
+          - any:
+              - kind: subscript_expression
+              - kind: pointer_expression
+              - kind: parenthesized_expression
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: call_expression
+                  - kind: update_expression
+                  - kind: assignment_expression
 fix: "$X = $X + 1;"
 ---
 id: desugar-incdec-pre-dec
@@ -39,5 +78,18 @@ rule:
     - pattern: "--$X;"
 constraints:
   X:
-    kind: identifier
+    any:
+      - kind: identifier
+      - all:
+          - any:
+              - kind: subscript_expression
+              - kind: pointer_expression
+              - kind: parenthesized_expression
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: call_expression
+                  - kind: update_expression
+                  - kind: assignment_expression
 fix: "$X = $X - 1;"

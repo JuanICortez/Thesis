@@ -79,3 +79,47 @@ fn the_span_tree_mirrors_the_expression() {
     assert_same_shape(&re, &tree);
     assert_eq!(tree.span, source.span);
 }
+
+/// The printed S-expression of `re` with every slot name replaced by `$`.
+fn shape(re: &RecExpr<CSubset>) -> String {
+    let text = re.to_string();
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '$' {
+            while chars.peek().is_some_and(|n| n.is_alphanumeric() || *n == '_') {
+                chars.next();
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_dereference_lowers_to_deref_of_its_operand() {
+    let (re, _) = lowered("*x");
+    assert!(matches!(re.node, CSubset::Deref(_)));
+    assert!(matches!(re.children[0].node, CSubset::Var(_)));
+}
+
+#[test]
+fn an_address_lowers_to_addr_of_a_variable() {
+    let (re, _) = lowered("&x");
+    assert!(matches!(re.node, CSubset::Addr(_)));
+    assert!(matches!(re.children[0].node, CSubset::Var(_)));
+}
+
+#[test]
+fn a_store_through_a_pointer_has_a_deref_on_the_left() {
+    let (re, _) = lowered_fn("void f(int *a) { *(a + 1) = 2; }");
+    let store = &body(&re).children[0];
+    assert!(matches!(store.node, CSubset::Assign(..)));
+    assert_eq!(shape(store), "(assign (deref (add (var $) 1)) 2)");
+}
+
+#[test]
+fn deref_and_addr_parse_as_patterns() {
+    let pattern = slotted_egraphs::Pattern::<CSubset>::parse("(deref (addr ?a))");
+    assert!(pattern.is_ok(), "{pattern:?}");
+}

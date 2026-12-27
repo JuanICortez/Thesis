@@ -14,7 +14,7 @@ fn incdec_statements_become_assignments() {
 #[test]
 fn an_incdec_on_a_non_identifier_is_left_alone() {
     let src = "int f(int *arr, int i) { arr[i++]++; return i; }";
-    assert_eq!(rewritten(src), src);
+    assert_eq!(rewritten(src), "int f(int *arr, int i) { *((arr) + (i++))++; return i; }");
 }
 
 #[test]
@@ -134,4 +134,77 @@ fn every_unbraced_body_is_braced() {
     assert!(out.contains("if (n) { g(); } else { if (n > 1) { h(); } else { k(); } }"), "{out}");
     assert!(out.contains("while (n) { n = n - 1; }"), "{out}");
     assert!(out.contains("while (n < 3) { n = n + 1; }"), "{out}");
+}
+
+/// The CAst printer's text for the rewritten `return <expr>;` of a function over pointers `a`, `p` and ints.
+fn printed_return(expr: &str) -> String {
+    let out = rewritten(&format!("int f(int *a, int *p, int *b, int i, int j, int x) {{ return {expr}; }}"));
+    let unit = crate::translate::build_translation_unit(&out);
+    let text = crate::cast::print::print(&unit).unwrap_or_else(|u| panic!("{expr}: {u:?} in {out}"));
+    text.lines().find(|l| l.contains("return")).expect("a return").trim().to_string()
+}
+
+#[test]
+fn an_index_becomes_a_dereferenced_sum() {
+    assert_eq!(rewritten("int f(int *a, int i) { return a[i]; }"), "int f(int *a, int i) { return *((a) + (i)); }");
+}
+
+#[test]
+fn nested_indexing_rewrites_every_level() {
+    assert_eq!(printed_return("a[i][j]"), "return *(*(a + i) + j);");
+    assert_eq!(printed_return("a[b[i]]"), "return *(a + *(b + i));");
+}
+
+#[test]
+fn the_rewrite_keeps_the_grouping_of_every_base_and_index() {
+    assert_eq!(printed_return("(p + 1)[0]"), "return *(p + 1 + 0);");
+    assert_eq!(printed_return("i[a]"), "return *(i + a);");
+    assert_eq!(printed_return("a[i + j]"), "return *(a + (i + j));");
+    assert_eq!(printed_return("a[i - j]"), "return *(a + (i - j));");
+}
+
+#[test]
+fn a_call_base_and_a_conditional_index_keep_their_grouping() {
+    assert_eq!(printed_return("g(x)[i]"), "return *(g(x) + i);");
+    let out = rewritten("int f(int *a, int i) { return a[i ? 1 : 2]; }");
+    assert!(out.contains("*((a) + (i ? 1 : 2))"), "{out}");
+}
+
+#[test]
+fn an_array_declarator_is_not_an_index() {
+    for src in ["int f(void) { int a[10]; int m[3][3]; return 0; }", "int f(int a[], int m[3][3]) { return 0; }"] {
+        assert_eq!(rewritten(src), src);
+    }
+}
+
+#[test]
+fn a_rewritten_index_maps_back_to_the_original_text() {
+    use crate::span::Span;
+    let src = "int f(int *a, int i) { return a[i]; }";
+    let out = rewrite_source(src);
+    let start = out.text.find("*((a) + (i))").expect("the rewritten text");
+    let original = out.map.to_original(Span::new(start, start + "*((a) + (i))".len()));
+    assert_eq!(&src[original.start..original.end], "a[i]");
+}
+
+#[test]
+fn compound_assignment_and_increment_on_a_memory_target_are_desugared() {
+    let cases = [
+        ("a[i] += 1;", "*((a) + (i)) = *((a) + (i)) + (1);"),
+        ("*p += 2;", "*p = *p + (2);"),
+        ("a[i]++;", "*((a) + (i)) = *((a) + (i)) + 1;"),
+        ("(*p)--;", "(*p) = (*p) - 1;"),
+    ];
+    for (statement, expected) in cases {
+        let out = rewritten(&format!("void f(int *a, int *p, int i) {{ {statement} }}"));
+        assert!(out.contains(expected), "{statement}: {out}");
+    }
+}
+
+#[test]
+fn a_memory_target_with_an_effect_is_not_desugared() {
+    for statement in ["a[g()] += 1;", "a[i++] += 1;", "*p++ += 1;", "a[i = 2]++;"] {
+        let out = rewritten(&format!("void f(int *a, int *p, int i) {{ {statement} }}"));
+        assert!(out.contains("+= 1") || out.contains("++;"), "{statement}: {out}");
+    }
 }

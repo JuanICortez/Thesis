@@ -5,7 +5,7 @@ use treecparser::ops::{AssignOp as CAssignOp, UnOp};
 
 use super::ops::{compound_assign_op, inc_dec_op};
 use super::{label, span_of, ASTBuilder};
-use crate::cast::{Compound, Identifier, Statement, StmtKind};
+use crate::cast::{Compound, ExprKind, Identifier, Statement, StmtKind};
 
 /// Whether `kind` is an expression, which sits in statement position as an
 /// expression statement.
@@ -64,6 +64,9 @@ impl ASTBuilder {
     pub(super) fn build_statement(&self, node: &Node) -> Vec<Statement> {
         let span = span_of(node);
         match &node.kind {
+            Kind::Decl { ty, .. } if has_variable_dimension(ty) => {
+                vec![Statement::new(StmtKind::Unsupported { kind: "vla".to_string() }, span)]
+            }
             Kind::Decl {
                 name: Some(name),
                 init,
@@ -167,15 +170,21 @@ impl ASTBuilder {
         // `a += b` keeps its operator rather than collapsing into `a = b`.
         // It is *not* desugared here either: that duplicates the lhs, and
         // only stage 2 is allowed to rewrite.
-        let kind = if op == CAssignOp::Assign {
+        let target = self.build_expression(lvalue);
+        let kind = if !matches!(
+            target.kind,
+            ExprKind::Variable(_) | ExprKind::Deref(_) | ExprKind::Unsupported { .. }
+        ) {
+            StmtKind::Unsupported { kind: "assign_target".to_string() }
+        } else if op == CAssignOp::Assign {
             StmtKind::Assign {
-                lhs: self.build_expression(lvalue),
+                lhs: target,
                 rhs: self.build_expression(rvalue),
             }
         } else if let Some(op) = compound_assign_op(op) {
             StmtKind::CompoundAssign {
                 op,
-                lhs: self.build_expression(lvalue),
+                lhs: target,
                 rhs: self.build_expression(rvalue),
             }
         } else {
@@ -183,4 +192,20 @@ impl ASTBuilder {
         };
         Statement::new(kind, span)
     }
+}
+
+/// True when an array dimension of the declarator `ty` reads a variable, as in `int a[n]`.
+fn has_variable_dimension(ty: &Node) -> bool {
+    let mut declarator = ty;
+    while let Kind::ArrayDecl { ty: inner, dim, .. } = &declarator.kind {
+        let mut reads_variable = false;
+        if let Some(dim) = dim {
+            dim.walk(&mut |n| reads_variable |= matches!(n.kind, Kind::Id { .. }));
+        }
+        if reads_variable {
+            return true;
+        }
+        declarator = inner;
+    }
+    false
 }

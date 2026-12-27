@@ -196,3 +196,15 @@ def test_a_string_with_a_quote_and_a_nul_matches():
 def test_a_string_with_brackets_and_parens_matches():
     source = 'int main() { printf("a[%d] (x := 1)"); return 0; }'
     assert len(Searcher.from_source(source).search_stmts('... printf("a[%d] (x := 1)"); ...')) == 1
+
+
+def test_a_statement_search_finds_a_call_that_takes_an_address():
+    source = 'void f(void) {\n    int x;\n    scanf("%d", &x);\n}\n'
+    matches = Searcher.from_source(source).search_stmts('... scanf("%d", &?x); ...')
+    assert 'scanf("%d", &x)' in [s.text for m in matches for s in m.spans]
+
+
+def test_a_statement_search_finds_an_indexed_store():
+    source = "void f(int *a) {\n    a[3] = 0;\n}\n"
+    matches = Searcher.from_source(source).search_stmts("... ?a[?i] = 0; ...")
+    assert "a[3] = 0" in [s.text for m in matches for s in m.spans]

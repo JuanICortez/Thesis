@@ -14,6 +14,7 @@ mod expressions;
 mod items;
 mod ops;
 mod statements;
+mod storage;
 #[cfg(test)]
 mod tests;
 

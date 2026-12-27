@@ -13,6 +13,7 @@ const DESUGAR_INCDEC: &str = include_str!("rules/desugar_incdec.yml");
 const COMMA_STATEMENT: &str = include_str!("rules/comma_statement.yml");
 const DO_WHILE_TO_WHILE: &str = include_str!("rules/do_while_to_while.yml");
 const HOIST_VALUE_INCDEC: &str = include_str!("rules/hoist_value_incdec.yml");
+const INDEX_TO_DEREF: &str = include_str!("rules/index_to_deref.yml");
 
 /// Each phase runs to a fixed point before the next starts. A rule whose guard reads text that
 /// another rule rewrites belongs to an earlier phase than that rule.
@@ -21,6 +22,7 @@ const PHASES: &[&[&str]] = &[
     &[CONTINUE_GETS_STEP],
     &[FOR_TO_WHILE, DO_WHILE_TO_WHILE, HOIST_VALUE_INCDEC],
     &[DESUGAR_COMPOUND_ASSIGN, DESUGAR_INCDEC, COMMA_STATEMENT],
+    &[INDEX_TO_DEREF],
 ];
 
 /// A parsed rule and the text of its `fix` template.

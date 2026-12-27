@@ -5,7 +5,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use super::summary::{of_statement, NameSet};
+use super::memory::MemoryFacts;
+use super::summary::{of_statement_with, NameSet};
 use crate::cast::{Compound, Function, Identifier, Statement, StmtKind};
 
 type StatementIndex = usize;
@@ -19,15 +20,32 @@ pub struct Order {
     pub edges: BTreeSet<(usize, usize)>,
 }
 
+/// The place standing for memory the function cannot name.
+fn unknown_place() -> Identifier {
+    Identifier("*".to_string())
+}
+
 /// The names `set` stands for: its own, plus every name in scope and tracked
-/// when it is unbounded.
+/// when it is unbounded, plus `Unknown`, every cell and every region when it reaches through a pointer.
 fn expand(
     set: &NameSet,
     declared: &HashSet<Identifier>,
     last_def: &PerName<StatementIndex>,
     readers: &PerName<Vec<StatementIndex>>,
+    facts: &MemoryFacts,
 ) -> Vec<Identifier> {
-    if set.is_unbounded() {
+    if set.is_pointee() {
+        let mut all: HashSet<Identifier> = set.names().cloned().collect();
+        all.insert(unknown_place());
+        all.extend(facts.cells.iter().cloned());
+        all.extend(facts.bases.iter().map(NameSet::region_of));
+        if set.is_unbounded() {
+            all.extend(declared.iter().cloned());
+            all.extend(last_def.keys().cloned());
+            all.extend(readers.keys().cloned());
+        }
+        all.into_iter().collect()
+    } else if set.is_unbounded() {
         let mut all: HashSet<Identifier> = declared.clone();
         all.extend(last_def.keys().cloned());
         all.extend(readers.keys().cloned());
@@ -92,7 +110,7 @@ fn record_effect(
 }
 
 /// The dependency edges between `statements`, given the names already in scope.
-pub(super) fn order_of(statements: &[Statement], declared: &HashSet<Identifier>) -> Order {
+pub(super) fn order_of(statements: &[Statement], declared: &HashSet<Identifier>, facts: &MemoryFacts) -> Order {
     let mut order = Order {
         len: statements.len(),
         edges: BTreeSet::new(),
@@ -106,9 +124,9 @@ pub(super) fn order_of(statements: &[Statement], declared: &HashSet<Identifier>)
         if let StmtKind::Declaration { name, .. } = &statement.kind {
             declared.insert(name.clone());
         }
-        let summary = of_statement(statement);
-        let reads = expand(&summary.reads, &declared, &last_def, &readers);
-        let writes = expand(&summary.writes, &declared, &last_def, &readers);
+        let summary = of_statement_with(statement, facts);
+        let reads = expand(&summary.reads, &declared, &last_def, &readers, facts);
+        let writes = expand(&summary.writes, &declared, &last_def, &readers, facts);
 
         record_reads(&mut order, j, reads, &last_def, &mut readers);
 
@@ -132,11 +150,11 @@ pub struct Dependencies {
 /// The dependency orders of `function`'s body and every body nested in it.
 pub fn dependencies_of(function: &Function) -> Dependencies {
     let declared = function.params.iter().cloned().collect();
-    analyze(&function.body.statements, declared)
+    analyze(&function.body.statements, declared, &MemoryFacts::of_function(function))
 }
 
-fn analyze(statements: &[Statement], mut declared: HashSet<Identifier>) -> Dependencies {
-    let order = order_of(statements, &declared);
+fn analyze(statements: &[Statement], mut declared: HashSet<Identifier>, facts: &MemoryFacts) -> Dependencies {
+    let order = order_of(statements, &declared, facts);
     let mut children = Vec::with_capacity(statements.len());
 
     for statement in statements {
@@ -156,7 +174,7 @@ fn analyze(statements: &[Statement], mut declared: HashSet<Identifier>) -> Depen
         children.push(
             bodies
                 .into_iter()
-                .map(|body| analyze(&body.statements, declared.clone()))
+                .map(|body| analyze(&body.statements, declared.clone(), facts))
                 .collect(),
         );
 

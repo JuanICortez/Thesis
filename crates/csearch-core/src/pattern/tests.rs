@@ -245,3 +245,31 @@ fn a_call_with_a_string_compiles_to_call_and_str() {
 fn an_unterminated_string_is_a_pattern_error() {
     assert!(compile_expr_pattern("printf(\"abc)").is_err());
 }
+
+#[test]
+fn a_dereference_compiles_to_deref_of_its_operand() {
+    let compiled = expr("*__w0");
+    assert_eq!(compiled.items, [format!("(deref (var {}))", slot(&compiled, "__w0"))]);
+}
+
+#[test]
+fn stores_and_address_arguments_compile() {
+    let store = stmts("*__w0 = 1;");
+    assert_eq!(store.items, [format!("(assign (deref (var {})) 1)", slot(&store, "__w0"))]);
+    let call = stmts("scanf(\"%d\", &__w0);");
+    let s = slot(&call, "__w0");
+    assert_eq!(call.items, [format!("(call scanf (str %d) (addr (var {s})))")]);
+}
+
+#[test]
+fn an_index_compiles_like_its_pointer_arithmetic() {
+    let shape = |fragment: &str| {
+        let compiled = expr(fragment);
+        let mut item = compiled.items[0].clone();
+        for (slot, identifier) in &compiled.binders {
+            item = item.replace(slot, identifier);
+        }
+        item
+    };
+    assert_eq!(shape("__a[__w0]"), shape("*(__a + __w0)"));
+}

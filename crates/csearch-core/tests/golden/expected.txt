@@ -205,7 +205,10 @@ TranslationUnit
       ├─ Declaration i
       │  └─ Int 0
       ├─ CompoundAssign Add
-      │  ├─ Unsupported expression ArrayRef
+      │  ├─ Deref
+      │  │  └─ BinaryOp Add
+      │  │     ├─ Variable arr
+      │  │     └─ Unsupported expression UnaryOp
       │  └─ Int 1
       └─ Return
          └─ Variable i
@@ -1683,9 +1686,13 @@ TranslationUnit
 TranslationUnit
 └─ Function f params: [p]
    └─ Compound
-      ├─ CompoundAssign Add
-      │  ├─ Unsupported expression UnaryOp
-      │  └─ Int 1
+      ├─ Assign
+      │  ├─ Deref
+      │  │  └─ Variable p
+      │  └─ BinaryOp Add
+      │     ├─ Deref
+      │     │  └─ Variable p
+      │     └─ Int 1
       └─ Return
          └─ Int 0
 
@@ -1930,7 +1937,10 @@ TranslationUnit
 └─ Function f params: [a, i, j]
    └─ Compound
       ├─ Assign
-      │  ├─ Unsupported expression ArrayRef
+      │  ├─ Deref
+      │  │  └─ BinaryOp Add
+      │  │     ├─ Variable a
+      │  │     └─ Variable i
       │  └─ Variable j
       ├─ Assign
       │  ├─ Variable j
@@ -1945,7 +1955,10 @@ TranslationUnit
 └─ Function f params: [a, i, j]
    └─ Compound
       ├─ Assign
-      │  ├─ Unsupported expression ArrayRef
+      │  ├─ Deref
+      │  │  └─ BinaryOp Add
+      │  │     ├─ Variable a
+      │  │     └─ Variable i
       │  └─ Variable j
       ├─ Assign
       │  ├─ Variable j
@@ -2033,7 +2046,8 @@ TranslationUnit
    └─ Compound
       ├─ Assign
       │  ├─ Variable i
-      │  └─ Unsupported expression UnaryOp
+      │  └─ Deref
+      │     └─ Unsupported expression UnaryOp
       └─ Return
          └─ Variable i
 

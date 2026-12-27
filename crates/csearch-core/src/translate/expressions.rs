@@ -139,6 +139,18 @@ impl ASTBuilder {
                     self.parse_integer(value, *op == UnOp::Minus)?,
                 ))
             }
+            Kind::UnaryOp { op: UnOp::Deref, expr } => {
+                Some(ExprKind::Deref(Box::new(self.build_expression(expr))))
+            }
+            // Only the address of a variable or of a dereference is modelled.
+            Kind::UnaryOp { op: UnOp::AddrOf, expr }
+                if matches!(&expr.kind, Kind::Id { .. } | Kind::UnaryOp { op: UnOp::Deref, .. }) =>
+            {
+                Some(ExprKind::AddrOf(Box::new(self.build_expression(expr))))
+            }
+            Kind::UnaryOp { op: UnOp::AddrOf, .. } => Some(ExprKind::Unsupported {
+                kind: "AddrOf".to_string(),
+            }),
             Kind::BinaryOp { op, left, right } => Some(ExprKind::BinaryOp {
                 op: binary_op(*op)?,
                 lhs: Box::new(self.build_expression(left)),

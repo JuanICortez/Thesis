@@ -2,6 +2,7 @@
 
 use treecparser::ast::{Kind, Node};
 
+use super::storage::storage_table;
 use super::{label, span_of, ASTBuilder};
 use crate::cast::{Function, Identifier, ItemKind};
 
@@ -38,6 +39,7 @@ impl ASTBuilder {
             params: self.build_params(args.as_deref())?,
             body: self.build_block(body),
             span: span_of(node),
+            storage: storage_table(node),
         })
     }
 
