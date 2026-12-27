@@ -17,7 +17,7 @@ from pydantic import (
 )
 
 from csearch._native import CSearchError
-from csearch.patterns import ExprPattern, StatementPattern, compile_expr
+from csearch.patterns import ExprPattern, StatementPattern, compile_side
 from csearch.rules import Rule
 from csearch.types import When, YamlMapping
 
@@ -140,7 +140,7 @@ class RuleModel(_Model):
     @field_validator("lhs", "rhs")
     @classmethod
     def _valid_side(cls, value: str) -> str:
-        return _c_checked(value, lambda text: compile_expr(text, wildcards=False))
+        return _c_checked(value, compile_side)
 
     def to_rule(self) -> Rule:
         """The entry as a `Rule`."""
