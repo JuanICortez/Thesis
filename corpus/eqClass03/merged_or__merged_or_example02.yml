@@ -12,3 +12,7 @@ pattern:
         printf("Inside\n");
     }
     ...
+rules:
+  - name: or-to-else-if
+    lhs: "if (?a || ?b) { ?s; }"
+    rhs: "if (?a) { ?s; } else if (?b) { ?s; }"

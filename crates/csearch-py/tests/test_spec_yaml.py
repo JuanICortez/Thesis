@@ -139,3 +139,9 @@ def test_config_allow_skipped_is_read(tmp_path):
 def test_allow_skipped_must_be_a_boolean(tmp_path):
     with pytest.raises(SpecError, match=r"config\.allow-skipped"):
         spec_from(tmp_path, BASE + 'config: {allow-skipped: "yes"}\n')
+
+
+def test_a_statement_rule_in_a_spec_names_its_side_when_it_is_wrong(tmp_path):
+    with pytest.raises(SpecError) as error:
+        spec_from(tmp_path, BASE + "rules: [{name: r, lhs: 'a = 1; b = 2;', rhs: '?a'}]\n")
+    assert str(error.value).startswith("rules[0].lhs: ")

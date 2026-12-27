@@ -128,3 +128,14 @@ def compile_expr(text: str, *, wildcards: bool = True) -> str:
 def compile_stmts(text: str) -> Tokens:
     """Compiles a C statement-list pattern into the tokens for `search_statements`."""
     return StatementPattern(text).compile()
+
+
+def compile_side(text: str) -> str:
+    """Compiles a rule side: one C statement when it ends in `;` or `}`, a C expression otherwise."""
+    if not text.rstrip().endswith((";", "}")):
+        return compile_expr(text, wildcards=False)
+
+    tokens = StatementPattern(text, wildcards=False).compile()
+    if len(tokens) != 1 or tokens[0] == "...":
+        raise PatternError("A statement rule side must be exactly one statement")
+    return tokens[0]

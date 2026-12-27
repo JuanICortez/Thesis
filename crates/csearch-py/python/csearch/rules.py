@@ -5,13 +5,13 @@ from pathlib import Path
 from csearch import dsl
 
 from ._native import RuleError
-from .patterns import compile_expr
+from .patterns import compile_side
 from .types import NativeRule, When
 
 
 @dataclass(frozen=True)
 class Rule:
-    """A rewrite rule written with C-style sides: `?name` variables, expressions only."""
+    """A rewrite rule written with C-style sides: `?name` variables, each side one expression or one statement."""
 
     name: str
     lhs: str
@@ -24,8 +24,8 @@ class Rule:
         """Returns the rule in the dict form the native `add_rules` takes."""
         native: NativeRule = {
             "name": self.name,
-            "lhs": compile_expr(self.lhs, wildcards=False),
-            "rhs": compile_expr(self.rhs, wildcards=False),
+            "lhs": compile_side(self.lhs),
+            "rhs": compile_side(self.rhs),
         }
 
         if self.lhs_tag is not None:

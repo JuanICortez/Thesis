@@ -59,7 +59,7 @@ In `csearch/dsl/` (the only importer of PyYAML):
 ## Constraints
 
 - Python >= 3.12; PyYAML is a new dependency, imported only inside `dsl/`.
-- Rule sides are C expressions with `?name` variables; `_` is rejected in rules; `when` is passed through to Rust, which validates it.
+- Rule sides are C expressions with `?name` variables (a side ending in `;` or `}` is one C statement; added 2026-12-27); `_` is rejected in rules; `when` is passed through to Rust, which validates it.
 - User errors never produce a traceback (existing rule).
 
 ## Approaches

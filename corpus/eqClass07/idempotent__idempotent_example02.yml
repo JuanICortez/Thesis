@@ -12,3 +12,13 @@ pattern:
         printf("Outside\n");
     }
     ...
+rules:
+  - name: and-idempotent
+    lhs: "?a && ?a"
+    rhs: "?a"
+  - name: or-idempotent
+    lhs: "?a || ?a"
+    rhs: "?a"
+  - name: swap-complementary-branches
+    lhs: "if (?a < ?b) { ?s; } else if (?a >= ?b) { ?t; }"
+    rhs: "if (?a >= ?b) { ?t; } else if (?a < ?b) { ?s; }"

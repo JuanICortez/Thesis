@@ -3,7 +3,7 @@ import json
 import pytest
 
 import csearch
-from csearch.patterns import compile_expr
+from csearch.patterns import compile_expr, compile_stmts
 from csearch.rules import Rule, load_rules
 
 SRC = "int f(int x) {\n    return x * 2;\n}\n"
@@ -65,3 +65,26 @@ def test_a_json_rule_file_that_is_not_a_list_is_a_rule_error(tmp_path, text):
     path.write_text(text)
     with pytest.raises(csearch.RuleError):
         load_rules(path)
+
+
+GUARDS = "int f(int x, int y) {\n    if (x > 1 && y < 5) {\n        g(x);\n    }\n    return 0;\n}\n"
+
+
+def test_a_statement_side_compiles_to_one_s_expression():
+    native = Rule("r", "if (?a && ?b) { ?s; }", "if (?a) { if (?b) { ?s; } }").to_native()
+    assert native["lhs"] == "(if (and ?a ?b) (body ?s) (body))"
+    assert native["rhs"] == "(if ?a (body (if ?b (body ?s) (body))) (body))"
+
+
+def test_a_statement_rule_makes_the_other_form_searchable():
+    cb = csearch.CodeBase.from_source(GUARDS)
+    cb.add_rules([Rule("and-to-nested", "if (?a && ?b) { ?s; }", "if (?a) { if (?b) { ?s; } }").to_native()])
+    cb.saturate()
+    pattern = compile_stmts("...\nif (x > 1) { if (y < 5) { g(x); } }\n...")
+    assert len(cb.search_statements(pattern)) == 1
+
+
+@pytest.mark.parametrize("side", ["a = 1; b = 2;", "...", "if (?a) { ?s; } return 1;"])
+def test_a_statement_side_must_be_exactly_one_statement(side):
+    with pytest.raises(csearch.PatternError):
+        Rule("r", side, "?a").to_native()
