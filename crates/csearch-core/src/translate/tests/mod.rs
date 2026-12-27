@@ -6,6 +6,7 @@ mod items;
 mod memory;
 mod statements;
 mod storage;
+mod ternary;
 mod unary;
 
 use super::build_translation_unit;

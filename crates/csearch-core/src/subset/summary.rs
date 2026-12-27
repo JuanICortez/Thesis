@@ -221,6 +221,11 @@ fn walk_expression(expression: &Expression, facts: &MemoryFacts, out: &mut Summa
             walk_expression(rhs, facts, out);
         }
         ExprKind::Neg(operand) | ExprKind::Not(operand) => walk_expression(operand, facts, out),
+        ExprKind::Ternary { condition, if_true, if_false } => {
+            walk_expression(condition, facts, out);
+            walk_expression(if_true, facts, out);
+            walk_expression(if_false, facts, out);
+        }
         ExprKind::Deref(operand) => {
             walk_expression(operand, facts, out);
             touch_memory(operand, facts, &mut out.reads);
@@ -271,6 +276,11 @@ fn classify_argument(arg: &Expression, facts: &MemoryFacts, out: &mut Summary) {
         ExprKind::BinaryOp { lhs, rhs, .. } => {
             classify_argument(lhs, facts, out);
             classify_argument(rhs, facts, out);
+        }
+        // Either branch may be the pointer the callee receives; the condition is only tested.
+        ExprKind::Ternary { if_true, if_false, .. } => {
+            classify_argument(if_true, facts, out);
+            classify_argument(if_false, facts, out);
         }
         // A negation or a logical not yields an integer: no pointer reaches the callee through it.
         ExprKind::Int(_)

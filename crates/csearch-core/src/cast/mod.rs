@@ -383,6 +383,13 @@ pub enum ExprKind {
     /// `!e`.
     Not(Box<Expression>),
 
+    /// `condition ? if_true : if_false`; only the branch that is chosen is evaluated.
+    Ternary {
+        condition: Box<Expression>,
+        if_true: Box<Expression>,
+        if_false: Box<Expression>,
+    },
+
     /// An expression stage 1 does not model yet. See [`StmtKind::Unsupported`].
     Unsupported {
         kind: String,
@@ -511,6 +518,11 @@ fn collect_in_expression(expression: &Expression, out: &mut Vec<Unsupported>) {
         | ExprKind::Deref(inner)
         | ExprKind::Neg(inner)
         | ExprKind::Not(inner) => collect_in_expression(inner, out),
+        ExprKind::Ternary { condition, if_true, if_false } => {
+            collect_in_expression(condition, out);
+            collect_in_expression(if_true, out);
+            collect_in_expression(if_false, out);
+        }
         ExprKind::Variable(_) | ExprKind::Int(_) | ExprKind::String(_) => {}
     }
 }

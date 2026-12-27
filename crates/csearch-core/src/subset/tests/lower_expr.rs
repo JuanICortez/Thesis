@@ -66,7 +66,7 @@ fn a_string_literal_is_a_str_node() {
 
 #[test]
 fn an_unsupported_expression_is_an_error_with_its_kind_and_span() {
-    let source = expression("x ? 1 : 0");
+    let source = expression("~x");
     let err = lower_expression(&source, &mut Names::new()).unwrap_err();
     assert_eq!(err.span, source.span);
     assert!(!err.kind.is_empty());
@@ -136,4 +136,13 @@ fn a_logical_not_lowers_to_not_of_its_operand() {
     let (re, _) = lowered("!x");
     assert!(matches!(re.node, CSubset::Not(_)));
     assert!(matches!(re.children[0].node, CSubset::Var(_)));
+}
+
+#[test]
+fn a_ternary_lowers_to_ternary_of_its_three_parts_in_order() {
+    let (re, _) = lowered("c ? 1 : 2");
+    assert!(matches!(re.node, CSubset::Ternary(..)));
+    assert!(matches!(re.children[0].node, CSubset::Var(_)));
+    assert!(matches!(re.children[1].node, CSubset::Num(1)));
+    assert!(matches!(re.children[2].node, CSubset::Num(2)));
 }

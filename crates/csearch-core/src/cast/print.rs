@@ -25,8 +25,9 @@ const INDENT: &str = "    ";
 /// printer emits text that re-parses into a different tree. Comparisons bind
 /// looser than arithmetic, which is why adding them renumbered the rest.
 const PREC_NEGATIVE_LITERAL: u8 = 0;
-const PREC_LOGICAL_OR: u8 = 1;
-const PREC_LOGICAL_AND: u8 = 2;
+const PREC_TERNARY: u8 = 1;
+const PREC_LOGICAL_OR: u8 = 2;
+const PREC_LOGICAL_AND: u8 = 3;
 const PREC_EQUALITY: u8 = 5;
 const PREC_RELATIONAL: u8 = 6;
 const PREC_SHIFT: u8 = 7;
@@ -267,6 +268,13 @@ fn print_expression(expression: &Expression) -> String {
         }
         ExprKind::AddrOf(inner) => format!("&{}", unary_operand(inner)),
         ExprKind::Deref(inner) => format!("*{}", unary_operand(inner)),
+        // `?:` groups to the right: an equal-precedence else branch needs no parentheses.
+        ExprKind::Ternary { condition, if_true, if_false } => format!(
+            "{} ? {} : {}",
+            operand(condition, PREC_TERNARY, Side::Right),
+            print_expression(if_true),
+            operand(if_false, PREC_TERNARY, Side::Left),
+        ),
         ExprKind::Neg(inner) => {
             let text = unary_operand(inner);
             if text.starts_with('-') {
@@ -311,6 +319,7 @@ fn precedence(expression: &Expression) -> u8 {
     match &expression.kind {
         ExprKind::BinaryOp { op, .. } => op_precedence(op),
         ExprKind::Int(value) if *value < 0 => PREC_NEGATIVE_LITERAL,
+        ExprKind::Ternary { .. } => PREC_TERNARY,
         ExprKind::AddrOf(_) | ExprKind::Deref(_) | ExprKind::Neg(_) | ExprKind::Not(_) => PREC_UNARY,
         _ => PRIMARY,
     }
@@ -565,6 +574,30 @@ mod tests {
         assert_eq!(body("-(a + b)"), line("-(a + b)"));
         assert_eq!(body("!(a > b)"), line("!(a > b)"));
         assert_eq!(body("!-x"), line("!-x"));
+    }
+
+    #[test]
+    fn prints_a_ternary_with_the_parentheses_its_precedence_needs() {
+        let body = |expr: &str| printed(&format!("int f(int c, int d, int a, int b, int e) {{ return {expr}; }}"));
+        let line = |expr: &str| format!("int f(int c, int d, int a, int b, int e) {{\n    return {expr};\n}}\n");
+        for expr in [
+            "c ? a : b",
+            "(c ? a : b) + 1",
+            "1 + (c ? a : b)",
+            "c ? a : d ? b : e",
+            "(c ? a : d) ? b : e",
+            "c || d ? a : b",
+            "c ? a : b || d",
+            "c ? d ? a : b : e",
+        ] {
+            assert_eq!(body(expr), line(expr), "{expr}");
+        }
+    }
+
+    #[test]
+    fn prints_a_ternary_on_the_right_of_an_assignment_without_parentheses() {
+        let printed = printed("int f(int c, int a, int b) { a = c ? a : b; return a; }");
+        assert!(printed.contains("a = c ? a : b;"), "{printed}");
     }
 
     /// `--x` would re-parse as a decrement, so a negation of a negation keeps its parentheses.

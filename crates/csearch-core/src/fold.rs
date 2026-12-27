@@ -98,6 +98,11 @@ fn fold_expression(expression: &mut Expression) {
                 expression.kind = ExprKind::Int((x == 0) as i64);
             }
         }
+        ExprKind::Ternary { condition, if_true, if_false } => {
+            fold_expression(condition);
+            fold_expression(if_true);
+            fold_expression(if_false);
+        }
         ExprKind::AddrOf(inner) | ExprKind::Deref(inner) => fold_expression(inner),
         ExprKind::Variable(_)
         | ExprKind::Int(_)
@@ -178,6 +183,14 @@ mod tests {
     fn declines_to_negate_the_smallest_integer() {
         let dumped = folded("return -(-9223372036854775808);");
         assert!(dumped.contains("Neg"), "{dumped}");
+    }
+
+    #[test]
+    fn folds_inside_a_ternary_but_keeps_the_ternary() {
+        same("return a ? 1 + 2 : 4 - 1;", "return a ? 3 : 3;");
+        same("return (1 + 1) ? a : n;", "return 2 ? a : n;");
+        let dumped = folded("return 1 ? a : n;");
+        assert!(dumped.contains("Ternary"), "{dumped}");
     }
 
     #[test]

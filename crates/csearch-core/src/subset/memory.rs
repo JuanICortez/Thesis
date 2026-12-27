@@ -209,6 +209,11 @@ impl MemoryFacts {
                 self.walk_expression(inner);
             }
             ExprKind::Neg(inner) | ExprKind::Not(inner) => self.walk_expression(inner),
+            ExprKind::Ternary { condition, if_true, if_false } => {
+                self.walk_expression(condition);
+                self.walk_expression(if_true);
+                self.walk_expression(if_false);
+            }
             ExprKind::BinaryOp { lhs, rhs, .. } => {
                 self.walk_expression(lhs);
                 self.walk_expression(rhs);

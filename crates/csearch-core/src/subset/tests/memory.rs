@@ -135,3 +135,9 @@ fn an_address_taken_under_a_not_still_makes_a_cell() {
     let f = facts("int f(void) { int x; int *p; return !(&x == p); }");
     assert!(f.cells.contains(&id("x")));
 }
+
+#[test]
+fn an_address_taken_in_either_branch_of_a_ternary_makes_a_cell() {
+    let f = facts("int f(int c) { int x; int y; int *p; p = c ? &x : &y; return 0; }");
+    assert!(f.cells.contains(&id("x")) && f.cells.contains(&id("y")));
+}

@@ -331,3 +331,18 @@ fn a_negated_dereference_passed_to_a_call_gives_the_callee_no_pointer() {
     assert!(!negated.writes.is_pointee(), "`-*p` is an integer");
     assert!(negated.effect);
 }
+
+#[test]
+fn a_ternary_reads_its_condition_and_both_values() {
+    let set = statement_set("int f(int c, int a, int b, int y) { y = c ? a : b; return y; }", 0);
+    assert_eq!(named(&set.reads), names_of(&["c", "a", "b"]));
+    assert_eq!(named(&set.writes), names_of(&["y"]));
+}
+
+#[test]
+fn a_ternary_argument_hands_the_callee_either_branch() {
+    let pointers = statement_set("int f(int c, int *p, int *q) { g(c ? p : q); return 0; }", 0);
+    let integers = statement_set("int f(int c) { g(c ? 1 : 2); return 0; }", 0);
+    assert!(pointers.writes.is_pointee(), "either branch may be a pointer");
+    assert!(!integers.writes.is_pointee() && integers.effect);
+}

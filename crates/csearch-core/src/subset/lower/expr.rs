@@ -72,6 +72,14 @@ pub(in crate::subset) fn lower_expression(
             let inner = lower_expression(inner, names)?;
             Ok(assemble(CSubset::Neg(placeholder()), span, vec![inner]))
         }
+        ExprKind::Ternary { condition, if_true, if_false } => {
+            let parts = [condition, if_true, if_false]
+                .map(|part| lower_expression(part, names))
+                .into_iter()
+                .collect::<Result<Vec<Lowered>, UnsupportedError>>()?;
+            let node = CSubset::Ternary(placeholder(), placeholder(), placeholder());
+            Ok(assemble(node, span, parts))
+        }
         ExprKind::Not(inner) => {
             let inner = lower_expression(inner, names)?;
             Ok(assemble(CSubset::Not(placeholder()), span, vec![inner]))

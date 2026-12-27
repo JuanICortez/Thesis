@@ -147,6 +147,11 @@ impl ASTBuilder {
             Kind::UnaryOp { op: UnOp::Not, expr } => {
                 Some(ExprKind::Not(Box::new(self.build_expression(expr))))
             }
+            Kind::TernaryOp { cond, iftrue, iffalse } => Some(ExprKind::Ternary {
+                condition: Box::new(self.build_expression(cond)),
+                if_true: Box::new(self.build_expression(iftrue)),
+                if_false: Box::new(self.build_expression(iffalse)),
+            }),
             Kind::UnaryOp { op: UnOp::Deref, expr } => {
                 Some(ExprKind::Deref(Box::new(self.build_expression(expr))))
             }

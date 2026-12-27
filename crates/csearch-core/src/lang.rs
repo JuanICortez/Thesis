@@ -44,6 +44,7 @@ define_language!(
 
         Neg(AppliedId) = "neg",
         Not(AppliedId) = "not",
+        Ternary(AppliedId, AppliedId, AppliedId) = "ternary",
 
         Call(Symbol, Vec<AppliedId>) = "call",
         Str(Symbol) = "str",
