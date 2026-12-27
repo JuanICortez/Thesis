@@ -1,17 +1,15 @@
+# Reverse of merged_and: the pattern is the `&&` form and the source holds the nested ifs.
 source:
-  filepath: two_guards_example02.c
+  filepath: two_guards_example01.c
 pattern:
   statement: |
     ...
-    if (x > 1)
+    if (x > 1 && y < 5)
     {
-        if (y < 5)
-        {
-            printf("Inside\n");
-        }
+        printf("Inside\n");
     }
     ...
 rules:
-  - name: and-to-nested-ifs
-    lhs: "if (?a && ?b) { ?s; }"
-    rhs: "if (?a) { if (?b) { ?s; } }"
+  - name: nested-ifs-to-and
+    lhs: "if (?a) { if (?b) { ?s; } }"
+    rhs: "if (?a && ?b) { ?s; }"
