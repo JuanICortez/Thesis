@@ -1,12 +1,12 @@
 //! Constant folding: CAst → CAst, run after the source rewrite and translation.
 //!
-//! Replaces an arithmetic, comparison or logical expression over integer literals
+//! Replaces an arithmetic, comparison, logical or unary `-` / `!` expression over integer literals
 //! with the literal it evaluates to. Comparisons and logical operators yield `0` or
 //! `1`, as in C. Anything undefined or out of `i64` range is left as written.
 use crate::cast::walk::for_each_statement_mut;
 use crate::cast::{BinOp, ExprKind, Expression, ItemKind, Statement, StmtKind, TranslationUnit};
 
-/// Folds every constant binary expression over integer literals in `unit` into an `Int`.
+/// Folds every constant expression over integer literals in `unit` into an `Int`.
 pub fn fold_constants(mut unit: TranslationUnit) -> TranslationUnit {
     for item in &mut unit.items {
         if let ItemKind::Function(function) = &mut item.kind {
@@ -84,6 +84,20 @@ fn fold_expression(expression: &mut Expression) {
             }
         }
         ExprKind::Call { args, .. } => args.iter_mut().for_each(fold_expression),
+        ExprKind::Neg(inner) => {
+            fold_expression(inner);
+            if let ExprKind::Int(x) = inner.kind {
+                if let Some(value) = x.checked_neg() {
+                    expression.kind = ExprKind::Int(value);
+                }
+            }
+        }
+        ExprKind::Not(inner) => {
+            fold_expression(inner);
+            if let ExprKind::Int(x) = inner.kind {
+                expression.kind = ExprKind::Int((x == 0) as i64);
+            }
+        }
         ExprKind::AddrOf(inner) | ExprKind::Deref(inner) => fold_expression(inner),
         ExprKind::Variable(_)
         | ExprKind::Int(_)
@@ -139,6 +153,31 @@ mod tests {
         same("return 1 && 0;", "return 0;");
         same("return 0 || 5;", "return 1;");
         same("return (0 - 1) < 1;", "return 1;"); // negatives compare as signed
+    }
+
+    #[test]
+    fn folds_negation_and_logical_not_of_a_literal() {
+        same("return - 5;", "return -5;");
+        same("return -(2 + 3);", "return -5;");
+        same("return -(-3);", "return 3;");
+        same("return !0;", "return 1;");
+        same("return !5;", "return 0;");
+        same("return !(1 < 2);", "return 0;");
+        same("return !!7;", "return 1;");
+    }
+
+    #[test]
+    fn leaves_negation_and_not_of_a_variable_alone() {
+        declines("return -a;");
+        declines("return !a;");
+        let dumped = folded("return -(a + 1 + 1);");
+        assert!(dumped.contains("Neg"), "{dumped}");
+    }
+
+    #[test]
+    fn declines_to_negate_the_smallest_integer() {
+        let dumped = folded("return -(-9223372036854775808);");
+        assert!(dumped.contains("Neg"), "{dumped}");
     }
 
     #[test]

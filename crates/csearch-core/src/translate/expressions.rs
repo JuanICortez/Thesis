@@ -139,6 +139,14 @@ impl ASTBuilder {
                     self.parse_integer(value, *op == UnOp::Minus)?,
                 ))
             }
+            // `+e` is `e`: the sign changes nothing.
+            Kind::UnaryOp { op: UnOp::Plus, expr } => Some(self.build_expression(expr).kind),
+            Kind::UnaryOp { op: UnOp::Minus, expr } => {
+                Some(ExprKind::Neg(Box::new(self.build_expression(expr))))
+            }
+            Kind::UnaryOp { op: UnOp::Not, expr } => {
+                Some(ExprKind::Not(Box::new(self.build_expression(expr))))
+            }
             Kind::UnaryOp { op: UnOp::Deref, expr } => {
                 Some(ExprKind::Deref(Box::new(self.build_expression(expr))))
             }

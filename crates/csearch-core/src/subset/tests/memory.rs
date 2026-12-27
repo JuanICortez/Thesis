@@ -124,3 +124,14 @@ fn the_default_facts_treat_everything_as_a_pointer() {
     let ExprKind::Deref(inner) = returned(&function).kind else { panic!("expected a deref") };
     assert_eq!(MemoryFacts::default().access(&inner), Access::Pointer);
 }
+
+#[test]
+fn a_negated_offset_does_not_leave_the_region() {
+    assert_eq!(access_of("int a[10]; int i;", "a + -i"), Access::Region(id("a")));
+}
+
+#[test]
+fn an_address_taken_under_a_not_still_makes_a_cell() {
+    let f = facts("int f(void) { int x; int *p; return !(&x == p); }");
+    assert!(f.cells.contains(&id("x")));
+}

@@ -267,6 +267,15 @@ fn print_expression(expression: &Expression) -> String {
         }
         ExprKind::AddrOf(inner) => format!("&{}", unary_operand(inner)),
         ExprKind::Deref(inner) => format!("*{}", unary_operand(inner)),
+        ExprKind::Neg(inner) => {
+            let text = unary_operand(inner);
+            if text.starts_with('-') {
+                format!("-({text})")
+            } else {
+                format!("-{text}")
+            }
+        }
+        ExprKind::Not(inner) => format!("!{}", unary_operand(inner)),
         ExprKind::Unsupported { kind } => format!("/* unsupported: {kind} */"),
     }
 }
@@ -302,7 +311,7 @@ fn precedence(expression: &Expression) -> u8 {
     match &expression.kind {
         ExprKind::BinaryOp { op, .. } => op_precedence(op),
         ExprKind::Int(value) if *value < 0 => PREC_NEGATIVE_LITERAL,
-        ExprKind::AddrOf(_) | ExprKind::Deref(_) => PREC_UNARY,
+        ExprKind::AddrOf(_) | ExprKind::Deref(_) | ExprKind::Neg(_) | ExprKind::Not(_) => PREC_UNARY,
         _ => PRIMARY,
     }
 }
@@ -545,6 +554,24 @@ mod tests {
             printed("int f(int a) { if (a) { } return 0; }"),
             "int f(int a) {\n    if (a) {\n    }\n    return 0;\n}\n",
         );
+    }
+
+    #[test]
+    fn prints_negation_and_not_with_their_operand_parenthesised_when_needed() {
+        let body = |expr: &str| printed(&format!("int f(int x, int a, int b) {{ return {expr}; }}"));
+        let line = |expr: &str| format!("int f(int x, int a, int b) {{\n    return {expr};\n}}\n");
+        assert_eq!(body("-x"), line("-x"));
+        assert_eq!(body("!x"), line("!x"));
+        assert_eq!(body("-(a + b)"), line("-(a + b)"));
+        assert_eq!(body("!(a > b)"), line("!(a > b)"));
+        assert_eq!(body("!-x"), line("!-x"));
+    }
+
+    /// `--x` would re-parse as a decrement, so a negation of a negation keeps its parentheses.
+    #[test]
+    fn a_negation_of_a_negation_does_not_print_as_a_decrement() {
+        let printed = printed("int f(int x) { return -(-x); }");
+        assert!(printed.contains("-(-x)"), "{printed}");
     }
 
     /// `else if` prints as a nested `if` inside the `else` block. Uglier than
