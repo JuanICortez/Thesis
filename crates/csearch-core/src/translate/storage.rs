@@ -48,7 +48,7 @@ pub(super) fn storage_table(function: &Node) -> StorageTable {
                 let mut params = HashMap::new();
                 collect(args, &mut params);
                 for (name, kind) in params {
-                    table.insert(name, if kind.rank().is_some() { Storage::Pointer } else { kind });
+                    table.insert(name, if kind.dim().is_some() { Storage::Pointer } else { kind });
                 }
             }
         }

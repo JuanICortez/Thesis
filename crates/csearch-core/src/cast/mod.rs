@@ -83,9 +83,9 @@ pub enum Storage {
 
 impl Storage {
     /// The number of dimensions when this is an array of either kind.
-    pub fn rank(self) -> Option<usize> {
+    pub fn dim(self) -> Option<usize> {
         match self {
-            Storage::Array(rank) | Storage::PointerArray(rank) => Some(rank),
+            Storage::Array(dimension) | Storage::PointerArray(dimension) => Some(dimension),
             Storage::Scalar | Storage::Pointer => None,
         }
     }

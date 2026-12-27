@@ -1,5 +1,5 @@
-//! A statement traversal over a function body.
-use super::{Compound, Statement, StmtKind};
+//! Traversals over a function body and its expressions.
+use super::{BinOp, Compound, ExprKind, Expression, Statement, StmtKind};
 
 /// Calls `f` on every statement in `compound`, at any depth, children before parents.
 /// This includes the statements in a `for`'s `init` and `step`.
@@ -32,5 +32,21 @@ pub(crate) fn for_each_statement_mut(compound: &mut Compound, f: &mut impl FnMut
         }
         f(&mut statement);
         compound.statements.push(statement);
+    }
+}
+
+/// The operands of a chain of `+` and `-`, left to right; any other expression is one leaf.
+pub(crate) fn leaves(expression: &Expression) -> Vec<&Expression> {
+    match &expression.kind {
+        ExprKind::BinaryOp {
+            op: BinOp::Add | BinOp::Sub,
+            lhs,
+            rhs,
+        } => {
+            let mut all = leaves(lhs);
+            all.extend(leaves(rhs));
+            all
+        }
+        _ => vec![expression],
     }
 }
