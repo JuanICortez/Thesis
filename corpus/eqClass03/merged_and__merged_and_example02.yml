@@ -11,3 +11,7 @@ pattern:
         }
     }
     ...
+rules:
+  - name: and-to-nested-ifs
+    lhs: "if (?a && ?b) { ?s; }"
+    rhs: "if (?a) { if (?b) { ?s; } }"

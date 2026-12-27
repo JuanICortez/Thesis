@@ -12,3 +12,10 @@ pattern:
         printf("Outside\n");
     }
     ...
+rules:
+  - name: factor-and-over-or
+    lhs: "(?a && ?b) || (?a && ?c)"
+    rhs: "?a && (?b || ?c)"
+  - name: factor-or-over-and
+    lhs: "(?a || ?b) && (?a || ?c)"
+    rhs: "?a || (?b && ?c)"
