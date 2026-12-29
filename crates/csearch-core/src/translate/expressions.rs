@@ -105,6 +105,25 @@ impl ASTBuilder {
         Some(result)
     }
 
+    /// Decodes the source text of a character constant (quotes and escape
+    /// included) into its integer value. Returns `None` for prefixed,
+    /// multi-character and non-ASCII constants.
+    pub(super) fn parse_char(&self, text: &str) -> Option<i64> {
+        let unquoted = text.strip_prefix('\'')?.strip_suffix('\'')?;
+        let mut characters = unquoted.chars().peekable();
+        let first = characters.next()?;
+        let decoded = if first == '\\' {
+            let escaped_char = characters.next()?;
+            simple_escape(escaped_char).or_else(|| numeric_escape(escaped_char, &mut characters))?
+        } else {
+            first
+        };
+        if characters.next().is_some() || !decoded.is_ascii() {
+            return None;
+        }
+        Some(i64::from(u32::from(decoded)))
+    }
+
     pub(super) fn build_expression(&self, node: &Node) -> Expression {
         let kind = self
             .build_expression_kind(node)
@@ -120,6 +139,10 @@ impl ASTBuilder {
             Kind::Id { name } => Some(ExprKind::Variable(Identifier(name.clone()))),
             Kind::Constant { ty, value } if is_integer_type(ty) => {
                 Some(ExprKind::Int(self.parse_integer(value, false)?))
+            }
+            // `'a'` has type `int` in C: it is one more spelling of 97.
+            Kind::Constant { ty, value } if ty == "char" => {
+                Some(ExprKind::Int(self.parse_char(value)?))
             }
             Kind::Constant { ty, value } if ty == "string" => {
                 Some(ExprKind::String(self.parse_string(value)?))

@@ -243,3 +243,44 @@ fn a_missing_operand_is_unsupported_inside_its_expression() {
         other => panic!("expected Return, got {other:?}"),
     }
 }
+
+fn as_int(literal: &str) -> Option<i64> {
+    match returned(literal) {
+        ExprKind::Int(value) => Some(value),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_character_constant_lowers_to_the_integer_it_denotes() {
+    let cases = [
+        ("'a'", 97),
+        ("'0'", 48),
+        (r"'\n'", 10),
+        (r"'\0'", 0),
+        (r"'\x41'", 65),
+        (r"'\101'", 65),
+        (r"'\''", 39),
+        (r"'\\'", 92),
+    ];
+    for (literal, expected) in cases {
+        assert_eq!(as_int(literal), Some(expected), "{literal}");
+    }
+}
+
+#[test]
+fn a_character_constant_and_its_code_lower_to_the_same_node() {
+    assert_eq!(as_int("'a'"), as_int("97"));
+    assert_eq!(as_int("'a'"), as_int("0x61"));
+}
+
+#[test]
+fn unrepresentable_character_constants_stay_unsupported() {
+    // Multi-character, prefixed, above ASCII and malformed constants.
+    for literal in ["'ab'", "L'a'", "u'a'", "U'a'", "u8'a'", r"'\xff'", r"'\377'", r"'\q'"] {
+        assert!(
+            matches!(returned(literal), ExprKind::Unsupported { .. }),
+            "{literal}"
+        );
+    }
+}
