@@ -42,6 +42,9 @@ define_language!(
         Addr(AppliedId) = "addr",
         Deref(AppliedId) = "deref",
 
+        Neg(AppliedId) = "neg",
+        Not(AppliedId) = "not",
+
         Call(Symbol, Vec<AppliedId>) = "call",
         Str(Symbol) = "str",
     }

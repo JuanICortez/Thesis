@@ -7,3 +7,7 @@ pattern:
     y = 4;
     z = x - y;
     ...
+rules:
+  - name: negated-difference
+    lhs: "-(?a - ?b)"
+    rhs: "?b - ?a"

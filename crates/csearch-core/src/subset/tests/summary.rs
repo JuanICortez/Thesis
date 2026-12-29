@@ -310,3 +310,24 @@ fn passing_the_address_of_an_element_touches_its_region() {
     let s = memory_summary("void f(void) { int a[4]; g(&a[1]); }", 1);
     assert_eq!(named(&s.writes), names_of(&["*a"]));
 }
+
+#[test]
+fn a_negation_or_a_not_reads_the_names_in_its_operand() {
+    for source in [
+        "int f(int x, int y) { y = -x; return y; }",
+        "int f(int x, int y) { y = !x; return y; }",
+    ] {
+        let set = statement_set(source, 0);
+        assert_eq!(named(&set.reads), names_of(&["x"]), "{source}");
+        assert_eq!(named(&set.writes), names_of(&["y"]), "{source}");
+    }
+}
+
+#[test]
+fn a_negated_dereference_passed_to_a_call_gives_the_callee_no_pointer() {
+    let plain = statement_set("int f(int *p, int y) { g(*p); return y; }", 0);
+    let negated = statement_set("int f(int *p, int y) { g(-*p); return y; }", 0);
+    assert!(plain.writes.is_pointee(), "`g(*p)` may hand the callee a pointer");
+    assert!(!negated.writes.is_pointee(), "`-*p` is an integer");
+    assert!(negated.effect);
+}

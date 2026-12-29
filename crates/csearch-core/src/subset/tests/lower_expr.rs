@@ -123,3 +123,17 @@ fn deref_and_addr_parse_as_patterns() {
     let pattern = slotted_egraphs::Pattern::<CSubset>::parse("(deref (addr ?a))");
     assert!(pattern.is_ok(), "{pattern:?}");
 }
+
+#[test]
+fn a_negation_lowers_to_neg_of_its_operand() {
+    let (re, _) = lowered("-x");
+    assert!(matches!(re.node, CSubset::Neg(_)));
+    assert!(matches!(re.children[0].node, CSubset::Var(_)));
+}
+
+#[test]
+fn a_logical_not_lowers_to_not_of_its_operand() {
+    let (re, _) = lowered("!x");
+    assert!(matches!(re.node, CSubset::Not(_)));
+    assert!(matches!(re.children[0].node, CSubset::Var(_)));
+}

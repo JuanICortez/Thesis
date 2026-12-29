@@ -220,6 +220,7 @@ fn walk_expression(expression: &Expression, facts: &MemoryFacts, out: &mut Summa
             walk_expression(lhs, facts, out);
             walk_expression(rhs, facts, out);
         }
+        ExprKind::Neg(operand) | ExprKind::Not(operand) => walk_expression(operand, facts, out),
         ExprKind::Deref(operand) => {
             walk_expression(operand, facts, out);
             touch_memory(operand, facts, &mut out.reads);
@@ -271,7 +272,12 @@ fn classify_argument(arg: &Expression, facts: &MemoryFacts, out: &mut Summary) {
             classify_argument(lhs, facts, out);
             classify_argument(rhs, facts, out);
         }
-        ExprKind::Int(_) | ExprKind::String(_) | ExprKind::Unsupported { .. } => {}
+        // A negation or a logical not yields an integer: no pointer reaches the callee through it.
+        ExprKind::Int(_)
+        | ExprKind::String(_)
+        | ExprKind::Neg(_)
+        | ExprKind::Not(_)
+        | ExprKind::Unsupported { .. } => {}
     }
 }
 

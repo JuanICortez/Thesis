@@ -265,6 +265,12 @@ fn expression_node(expression: &Expression, spans: Spans) -> Node {
         ExprKind::Deref(inner) => {
             Node::new("Deref".to_string(), span, spans, vec![expression_node(inner, spans)])
         }
+        ExprKind::Neg(inner) => {
+            Node::new("Neg".to_string(), span, spans, vec![expression_node(inner, spans)])
+        }
+        ExprKind::Not(inner) => {
+            Node::new("Not".to_string(), span, spans, vec![expression_node(inner, spans)])
+        }
         ExprKind::Unsupported { kind } => {
             Node::leaf(format!("Unsupported expression {kind}"), span, spans)
         }

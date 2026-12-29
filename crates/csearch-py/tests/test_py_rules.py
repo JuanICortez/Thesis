@@ -88,3 +88,19 @@ def test_a_statement_rule_makes_the_other_form_searchable():
 def test_a_statement_side_must_be_exactly_one_statement(side):
     with pytest.raises(csearch.PatternError):
         Rule("r", side, "?a").to_native()
+
+
+def test_a_rule_over_a_negation_makes_the_other_form_searchable():
+    src = "int f(int x, int y) {\n    return -(y - x);\n}\n"
+    cb = csearch.CodeBase.from_source(src)
+    cb.add_rules([Rule("negated-difference", "-(?a - ?b)", "?b - ?a").to_native()])
+    cb.saturate()
+    [match] = cb.search_expr(compile_expr("?p - ?q"))
+    assert [src[s:e] for s, e in match.spans] == ["-(y - x)", "y - x"]
+
+
+def test_a_logical_not_is_searchable_as_an_expression():
+    src = "int f(int x) {\n    return !x;\n}\n"
+    cb = csearch.CodeBase.from_source(src)
+    [match] = cb.search_expr(compile_expr("!?a"))
+    assert [src[s:e] for s, e in match.spans] == ["!x"]

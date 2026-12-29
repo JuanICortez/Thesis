@@ -377,6 +377,12 @@ pub enum ExprKind {
     /// `*e`, as a value or as an assignment target.
     Deref(Box<Expression>),
 
+    /// `-e`, where `e` is not a literal that the sign touches.
+    Neg(Box<Expression>),
+
+    /// `!e`.
+    Not(Box<Expression>),
+
     /// An expression stage 1 does not model yet. See [`StmtKind::Unsupported`].
     Unsupported {
         kind: String,
@@ -501,7 +507,10 @@ fn collect_in_expression(expression: &Expression, out: &mut Vec<Unsupported>) {
                 collect_in_expression(arg, out);
             }
         }
-        ExprKind::AddrOf(inner) | ExprKind::Deref(inner) => collect_in_expression(inner, out),
+        ExprKind::AddrOf(inner)
+        | ExprKind::Deref(inner)
+        | ExprKind::Neg(inner)
+        | ExprKind::Not(inner) => collect_in_expression(inner, out),
         ExprKind::Variable(_) | ExprKind::Int(_) | ExprKind::String(_) => {}
     }
 }

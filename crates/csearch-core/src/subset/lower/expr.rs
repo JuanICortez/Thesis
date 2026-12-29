@@ -68,6 +68,14 @@ pub(in crate::subset) fn lower_expression(
             let inner = lower_expression(inner, names)?;
             Ok(assemble(CSubset::Deref(placeholder()), span, vec![inner]))
         }
+        ExprKind::Neg(inner) => {
+            let inner = lower_expression(inner, names)?;
+            Ok(assemble(CSubset::Neg(placeholder()), span, vec![inner]))
+        }
+        ExprKind::Not(inner) => {
+            let inner = lower_expression(inner, names)?;
+            Ok(assemble(CSubset::Not(placeholder()), span, vec![inner]))
+        }
         ExprKind::Unsupported { kind } => Err(UnsupportedError {
             kind: kind.clone(),
             span,

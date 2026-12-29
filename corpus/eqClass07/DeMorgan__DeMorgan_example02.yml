@@ -12,3 +12,16 @@ pattern:
         printf("Outside\n");
     }
     ...
+rules:
+  - name: le-is-not-gt
+    lhs: "?a <= ?b"
+    rhs: "!(?a > ?b)"
+  - name: gt-is-not-le
+    lhs: "?a > ?b"
+    rhs: "!(?a <= ?b)"
+  - name: de-morgan-or
+    lhs: "(!?a) || (!?b)"
+    rhs: "!(?a && ?b)"
+  - name: swap-complementary-branches
+    lhs: "if (!?c) { ?s; } else if (?c) { ?t; }"
+    rhs: "if (?c) { ?t; } else if (!?c) { ?s; }"
