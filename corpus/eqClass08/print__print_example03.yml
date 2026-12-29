@@ -20,3 +20,10 @@ pattern:
         printf("Wrong Letter.");
     }
     ...
+rules:
+  - name: ternary-argument-to-if
+    lhs: 'printf("%s", ?c ? ?a : ?b);'
+    rhs: 'if (?c) { printf("%s", ?a); } else { printf("%s", ?b); }'
+  - name: percent-s-of-a-string
+    lhs: 'printf("%s", ?s);'
+    rhs: 'printf(?s);'
