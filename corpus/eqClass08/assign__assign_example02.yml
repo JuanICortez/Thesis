@@ -12,3 +12,7 @@ pattern:
         y = y - x;
     }
     ...
+rules:
+  - name: ternary-assign-to-if
+    lhs: "?l = ?c ? ?a : ?b;"
+    rhs: "if (?c) { ?l = ?a; } else { ?l = ?b; }"

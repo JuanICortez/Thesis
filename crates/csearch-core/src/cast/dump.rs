@@ -268,6 +268,16 @@ fn expression_node(expression: &Expression, spans: Spans) -> Node {
         ExprKind::Neg(inner) => {
             Node::new("Neg".to_string(), span, spans, vec![expression_node(inner, spans)])
         }
+        ExprKind::Ternary { condition, if_true, if_false } => Node::new(
+            "Ternary".to_string(),
+            span,
+            spans,
+            vec![
+                expression_node(condition, spans),
+                expression_node(if_true, spans),
+                expression_node(if_false, spans),
+            ],
+        ),
         ExprKind::Not(inner) => {
             Node::new("Not".to_string(), span, spans, vec![expression_node(inner, spans)])
         }

@@ -104,3 +104,21 @@ def test_a_logical_not_is_searchable_as_an_expression():
     cb = csearch.CodeBase.from_source(src)
     [match] = cb.search_expr(compile_expr("!?a"))
     assert [src[s:e] for s, e in match.spans] == ["!x"]
+
+
+TERNARY = "int f(int c, int a, int b, int y) {\n    y = c ? a : b;\n    return y;\n}\n"
+
+
+def test_a_ternary_is_searchable_as_an_expression():
+    cb = csearch.CodeBase.from_source(TERNARY)
+    [match] = cb.search_expr(compile_expr("?x ? ?a : ?b"))
+    assert [TERNARY[s:e] for s, e in match.spans] == ["c ? a : b"]
+
+
+def test_a_ternary_rule_makes_the_if_else_form_searchable():
+    rule = Rule("ternary-assign-to-if", "?l = ?c ? ?a : ?b;", "if (?c) { ?l = ?a; } else { ?l = ?b; }")
+    cb = csearch.CodeBase.from_source(TERNARY)
+    cb.add_rules([rule.to_native()])
+    cb.saturate()
+    pattern = compile_stmts("...\nif (c) { y = a; } else { y = b; }\n...")
+    assert len(cb.search_statements(pattern)) == 1

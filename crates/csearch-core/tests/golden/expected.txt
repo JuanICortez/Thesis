@@ -912,7 +912,10 @@ TranslationUnit
 └─ Function f params: [n]
    └─ Compound
       ├─ While
-      │  ├─ Unsupported expression TernaryOp
+      │  ├─ Ternary
+      │  │  ├─ Variable n
+      │  │  ├─ Int 1
+      │  │  └─ Int 0
       │  └─ Body
       │     └─ Unsupported statement Switch
       └─ Return
