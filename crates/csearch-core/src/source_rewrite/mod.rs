@@ -2,6 +2,7 @@
 
 mod expand;
 mod rules;
+mod switch;
 
 #[cfg(test)]
 mod rule_tests;
@@ -27,13 +28,24 @@ pub struct Rewritten {
 /// A match that lies in or contains a syntax error is left as it is.
 pub fn rewrite_source(src: &str) -> Rewritten {
     let mut out = Rewritten { text: src.to_string(), map: SpanMap::identity(), reached_fixed_point: true };
-    for phase in rules::phases() {
+    for (i, phase) in rules::phases().iter().enumerate() {
         let (text, map, done) = run_phase(&out.text, phase);
-        out.text = text;
-        out.map.append(map);
-        out.reached_fixed_point &= done;
+        out.fold(text, map, done);
+        // Switches are rewritten once bodies are braced and before `continue` is given its step.
+        if i == 0 {
+            let (text, map, done) = run_rounds(&out.text, switch::find_switch_edits);
+            out.fold(text, map, done);
+        }
     }
     out
+}
+
+impl Rewritten {
+    fn fold(&mut self, text: String, map: SpanMap, done: bool) {
+        self.text = text;
+        self.map.append(map);
+        self.reached_fixed_point &= done;
+    }
 }
 
 /// True when `node` sits inside a syntax error or holds one.
@@ -51,10 +63,15 @@ struct PendingEdit {
 
 /// Applies `rules` until none matches or the round limit is hit; the flag is true if none matched.
 fn run_phase(src: &str, rules: &[CompiledRule]) -> (String, SpanMap, bool) {
+    run_rounds(src, |text| find_edits(text, rules))
+}
+
+/// Applies the edits `find` returns until it returns none or the round limit is hit.
+fn run_rounds(src: &str, find: impl Fn(&str) -> Vec<PendingEdit>) -> (String, SpanMap, bool) {
     let mut text = src.to_string();
     let mut map = SpanMap::identity();
     for _ in 0..MAX_ROUNDS {
-        let mut edits = find_edits(&text, rules);
+        let mut edits = find(&text);
         if edits.is_empty() {
             return (text, map, true);
         }
