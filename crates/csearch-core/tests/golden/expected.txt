@@ -727,7 +727,17 @@ TranslationUnit
       ├─ While
       │  ├─ Variable n
       │  └─ Body
-      │     ├─ Unsupported statement Switch
+      │     ├─ If
+      │     │  ├─ BinaryOp Eq
+      │     │  │  ├─ Variable n
+      │     │  │  └─ Int 1
+      │     │  └─ Then
+      │     │     ├─ Assign
+      │     │     │  ├─ Variable n
+      │     │     │  └─ BinaryOp Sub
+      │     │     │     ├─ Variable n
+      │     │     │     └─ Int 1
+      │     │     └─ Continue
       │     └─ Assign
       │        ├─ Variable n
       │        └─ BinaryOp Sub
@@ -917,7 +927,12 @@ TranslationUnit
       │  │  ├─ Int 1
       │  │  └─ Int 0
       │  └─ Body
-      │     └─ Unsupported statement Switch
+      │     └─ If
+      │        ├─ BinaryOp Eq
+      │        │  ├─ Variable n
+      │        │  └─ Int 1
+      │        └─ Then
+      │           └─ Continue
       └─ Return
          └─ Int 0
 
