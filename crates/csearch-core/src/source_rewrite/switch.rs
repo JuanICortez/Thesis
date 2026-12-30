@@ -34,7 +34,13 @@ fn rewrite(switch: &N<'_>, text: &str) -> Option<PendingEdit> {
     let cond = switch.field("condition")?;
     let mut inner = cond.named_children();
     let var = inner.next().filter(|v| v.kind() == "identifier" && inner.next().is_none())?;
-    let groups = groups_of(&switch.field("body")?)?;
+    if switch.dfs().any(|n| n.kind().starts_with("preproc")) {
+        return None;
+    }
+    let (groups, trailing_breaks) = groups_of(&switch.field("body")?)?;
+    if has_own_break(switch, &trailing_breaks) {
+        return None;
+    }
     let default = groups.iter().find(|g| g.is_default);
     let cases: Vec<&Group> = groups.iter().filter(|g| !g.is_default).collect();
     if groups.is_empty() {
@@ -42,7 +48,7 @@ fn rewrite(switch: &N<'_>, text: &str) -> Option<PendingEdit> {
     }
     let mut b = Builder { text, out: String::new(), copies: Vec::new() };
     for (i, group) in cases.iter().enumerate() {
-        b.out.push_str(if i == 0 { "if (" } else { " else if (" });
+        b.out.push_str(if i == 0 { "if (" } else { " else { if (" });
         for (j, label) in group.labels.iter().enumerate() {
             if j > 0 {
                 b.out.push_str(" || ");
@@ -58,6 +64,8 @@ fn rewrite(switch: &N<'_>, text: &str) -> Option<PendingEdit> {
         b.out.push_str(if cases.is_empty() { "" } else { " else " });
         b.block(&group.body);
     }
+    // Each later case sits in its own braced `else`, which is the form the brace phase would give it.
+    b.out.push_str(&" }".repeat(cases.len().saturating_sub(1)));
     let range = switch.range();
     Some(PendingEdit { start: range.start, end: range.end, text: b.out, copies: b.copies })
 }
@@ -87,9 +95,23 @@ impl Builder<'_> {
     }
 }
 
-/// Splits a switch body into groups, or `None` when a group is not `break`-terminated or is not simple.
-fn groups_of(body: &N<'_>) -> Option<Vec<Group>> {
-    let cases: Vec<N<'_>> = body.children().filter(|c| c.kind() != "{" && c.kind() != "}").collect();
+/// True when a `break` other than the ones in `allowed` targets `switch` itself.
+fn has_own_break(switch: &N<'_>, allowed: &[usize]) -> bool {
+    switch.dfs().any(|n| {
+        n.kind() == "break_statement"
+            && !allowed.contains(&n.node_id())
+            && n.ancestors()
+                .find(|a| matches!(a.kind().as_ref(), "for_statement" | "while_statement" | "do_statement" | "switch_statement"))
+                .is_some_and(|a| a.node_id() == switch.node_id())
+    })
+}
+
+/// Splits a switch body into groups, plus the ids of the trailing `break`s it dropped, or `None`
+/// when a group is not `break`-terminated or is not simple.
+fn groups_of(body: &N<'_>) -> Option<(Vec<Group>, Vec<usize>)> {
+    let cases: Vec<N<'_>> =
+        body.children().filter(|c| !matches!(c.kind().as_ref(), "{" | "}" | "comment")).collect();
+    let mut trailing_breaks = Vec::new();
     let mut groups = Vec::new();
     let mut labels = Vec::new();
     let mut has_default = false;
@@ -105,7 +127,7 @@ fn groups_of(body: &N<'_>) -> Option<Vec<Group>> {
             None => has_default = true,
         }
         let colon = case.children().position(|c| c.kind() == ":")?;
-        let stmts: Vec<N<'_>> = case.children().skip(colon + 1).collect();
+        let stmts: Vec<N<'_>> = case.children().skip(colon + 1).filter(|c| c.kind() != "comment").collect();
         let is_last = i + 1 == cases.len();
         if stmts.is_empty() && !is_last {
             continue;
@@ -113,6 +135,9 @@ fn groups_of(body: &N<'_>) -> Option<Vec<Group>> {
         let ends_in_break = stmts.last().is_some_and(|s| s.kind() == "break_statement");
         if !ends_in_break && !is_last {
             return None;
+        }
+        if ends_in_break {
+            trailing_breaks.push(stmts[stmts.len() - 1].node_id());
         }
         let kept = if ends_in_break { &stmts[..stmts.len() - 1] } else { &stmts[..] };
         let body = kept.first().zip(kept.last()).map(|(f, l)| f.range().start..l.range().end);
@@ -123,7 +148,7 @@ fn groups_of(body: &N<'_>) -> Option<Vec<Group>> {
         groups.push(Group { labels: std::mem::take(&mut labels), is_default: has_default, body });
         has_default = false;
     }
-    Some(groups)
+    Some((groups, trailing_breaks))
 }
 
 #[cfg(test)]
@@ -150,7 +175,7 @@ mod tests {
     #[test]
     fn a_break_terminated_switch_with_default_becomes_an_if_chain() {
         let out = squash(&rewritten(SIMPLE));
-        assert!(out.contains("if (a == 1) { g(); } else if (a == 2) { h(); } else { k(); }"), "{out}");
+        assert!(out.contains("if (a == 1) { g(); } else { if (a == 2) { h(); } else { k(); } }"), "{out}");
         assert!(!out.contains("switch"), "{out}");
     }
 
@@ -180,26 +205,25 @@ mod tests {
         let out = in_switch("case 1: case 2: g(); break; default: h(); break;");
         assert!(out.contains("if (a == 1 || a == 2) { g(); } else { h(); }"), "{out}");
         let out = in_switch("case 1: case 2: case 3: g(); break; case 4: h(); break;");
-        assert!(out.contains("if (a == 1 || a == 2 || a == 3) { g(); } else if (a == 4) { h(); }"), "{out}");
+        assert!(out.contains("if (a == 1 || a == 2 || a == 3) { g(); } else { if (a == 4) { h(); } }"), "{out}");
     }
 
     #[test]
     fn default_in_the_middle_moves_last() {
         let out = in_switch("case 1: g(); break; default: h(); break; case 2: k(); break;");
-        assert!(out.contains("if (a == 1) { g(); } else if (a == 2) { k(); } else { h(); }"), "{out}");
+        assert!(out.contains("if (a == 1) { g(); } else { if (a == 2) { k(); } else { h(); } }"), "{out}");
     }
 
     #[test]
     fn a_switch_without_default_has_no_final_else() {
         let out = in_switch("case 1: g(); break; case 2: h(); break;");
-        assert!(out.contains("if (a == 1) { g(); } else if (a == 2) { h(); }"), "{out}");
-        assert!(!out.contains("else {"), "{out}");
+        assert!(out.contains("if (a == 1) { g(); } else { if (a == 2) { h(); } } return 0; }"), "{out}");
     }
 
     #[test]
     fn the_last_group_may_omit_its_break() {
         let out = in_switch("case 1: g(); break; case 2: h();");
-        assert!(out.contains("else if (a == 2) { h(); }"), "{out}");
+        assert!(out.contains("else { if (a == 2) { h(); } }"), "{out}");
         assert!(!out.contains("switch"), "{out}");
     }
 
@@ -221,5 +245,65 @@ mod tests {
     fn a_case_with_only_a_break_gets_an_empty_block() {
         let out = in_switch("case 1: break; default: g(); break;");
         assert!(out.contains("if (a == 1) { } else { g(); }"), "{out}");
+    }
+
+    #[test]
+    fn a_break_under_an_if_leaves_the_switch() {
+        let out = in_switch("case 1: if (c) break; g(); break;");
+        assert!(out.contains("switch (a)"), "{out}");
+    }
+
+    #[test]
+    fn a_break_that_is_not_the_last_statement_leaves_the_switch() {
+        let out = in_switch("case 1: g(); break; h(); break;");
+        assert!(out.contains("switch (a)"), "{out}");
+    }
+
+    #[test]
+    fn a_break_inside_a_nested_loop_does_not_block() {
+        let out = in_switch("case 1: while (c) { break; } g(); break;");
+        assert!(!out.contains("switch"), "{out}");
+    }
+
+    #[test]
+    fn ineligible_shapes_are_left_byte_identical() {
+        for cases in [
+            "case 1: g(); case 2: h(); break;",
+            "case A+1: g(); break;",
+            "case (1): g(); break;",
+            "case 1: default: g(); break;",
+            "",
+            "case 1:\n#if X\n g();\n#endif\n break;",
+        ] {
+            let src = format!("int f(int a) {{ switch (a) {{ {cases} }} return 0; }}");
+            let start = src.find("switch").unwrap();
+            let tail = &src[start..src.rfind("return").unwrap()];
+            assert!(rewritten(&src).contains(tail), "changed: {src}");
+        }
+    }
+
+    #[test]
+    fn a_nested_switch_is_rewritten() {
+        let out = in_switch("case 1: switch (b) { case 2: g(); break; } break;");
+        assert!(!out.contains("switch") && out.contains("if (b == 2)"), "{out}");
+    }
+
+    #[test]
+    fn a_switch_in_an_unbraced_if_is_rewritten() {
+        let out = squash(&rewritten("int f(int a, int c) { if (c) switch (a) { case 1: g(); break; } return 0; }"));
+        assert!(!out.contains("switch"), "{out}");
+    }
+
+    #[test]
+    fn a_comment_between_cases_does_not_break_the_chain() {
+        let out = rewritten("int f(int a) { switch (a) { case 1: g(); break; /* x */ case 2: h(); break; // y\n } return 0; }");
+        assert!(!out.contains("switch"), "{out}");
+        assert_eq!(rewritten(&out), out);
+    }
+
+    #[test]
+    fn a_negative_label_is_a_condition() {
+        let out = in_switch("case -1: g(); break;");
+        assert!(out.contains("if (a == -1) { g(); }") && !out.contains("switch"), "{out}");
     }
 }
