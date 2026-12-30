@@ -2143,6 +2143,170 @@ TranslationUnit
       └─ Return
          └─ Variable a
 
+=== switch-01
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      ├─ If
+      │  ├─ BinaryOp Or
+      │  │  ├─ BinaryOp Eq
+      │  │  │  ├─ Variable a
+      │  │  │  └─ Int 1
+      │  │  └─ BinaryOp Eq
+      │  │     ├─ Variable a
+      │  │     └─ Int 2
+      │  ├─ Then
+      │  │  └─ ExprStmt
+      │  │     └─ Call g
+      │  └─ Else
+      │     └─ ExprStmt
+      │        └─ Call h
+      └─ Return
+         └─ Int 0
+
+=== switch-02
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      ├─ If
+      │  ├─ BinaryOp Eq
+      │  │  ├─ Variable a
+      │  │  └─ Int 1
+      │  ├─ Then
+      │  │  └─ ExprStmt
+      │  │     └─ Call g
+      │  └─ Else
+      │     └─ If
+      │        ├─ BinaryOp Eq
+      │        │  ├─ Variable a
+      │        │  └─ Int 2
+      │        ├─ Then
+      │        │  └─ ExprStmt
+      │        │     └─ Call k
+      │        └─ Else
+      │           └─ ExprStmt
+      │              └─ Call h
+      └─ Return
+         └─ Int 0
+
+=== switch-03
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      ├─ If
+      │  ├─ BinaryOp Eq
+      │  │  ├─ Variable a
+      │  │  └─ Int 1
+      │  ├─ Then
+      │  │  └─ ExprStmt
+      │  │     └─ Call g
+      │  └─ Else
+      │     └─ If
+      │        ├─ BinaryOp Eq
+      │        │  ├─ Variable a
+      │        │  └─ Int 2
+      │        └─ Then
+      │           └─ ExprStmt
+      │              └─ Call h
+      └─ Return
+         └─ Int 0
+
+=== switch-04
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      ├─ Unsupported statement Switch
+      └─ Return
+         └─ Int 0
+
+=== switch-05
+TranslationUnit
+└─ Function f params: [n]
+   └─ Compound
+      ├─ Declaration i
+      │  └─ Int 0
+      ├─ While
+      │  ├─ BinaryOp Lt
+      │  │  ├─ Variable i
+      │  │  └─ Variable n
+      │  └─ Body
+      │     ├─ If
+      │     │  ├─ BinaryOp Eq
+      │     │  │  ├─ Variable i
+      │     │  │  └─ Int 1
+      │     │  ├─ Then
+      │     │  │  ├─ If
+      │     │  │  │  ├─ Variable n
+      │     │  │  │  └─ Then
+      │     │  │  │     ├─ Assign
+      │     │  │  │     │  ├─ Variable i
+      │     │  │  │     │  └─ BinaryOp Add
+      │     │  │  │     │     ├─ Variable i
+      │     │  │  │     │     └─ Int 1
+      │     │  │  │     └─ Continue
+      │     │  │  └─ ExprStmt
+      │     │  │     └─ Call g
+      │     │  │        └─ Variable i
+      │     │  └─ Else
+      │     │     └─ If
+      │     │        ├─ BinaryOp Eq
+      │     │        │  ├─ Variable i
+      │     │        │  └─ Int 2
+      │     │        └─ Then
+      │     │           └─ ExprStmt
+      │     │              └─ Call h
+      │     │                 └─ Variable i
+      │     └─ Assign
+      │        ├─ Variable i
+      │        └─ BinaryOp Add
+      │           ├─ Variable i
+      │           └─ Int 1
+      └─ Return
+         └─ Int 0
+
+=== switch-06
+TranslationUnit
+└─ Function f params: [a, b]
+   └─ Compound
+      ├─ If
+      │  ├─ BinaryOp Eq
+      │  │  ├─ Variable a
+      │  │  └─ Int 1
+      │  ├─ Then
+      │  │  └─ If
+      │  │     ├─ BinaryOp Eq
+      │  │     │  ├─ Variable b
+      │  │     │  └─ Int 2
+      │  │     └─ Then
+      │  │        └─ ExprStmt
+      │  │           └─ Call g
+      │  └─ Else
+      │     └─ If
+      │        ├─ BinaryOp Eq
+      │        │  ├─ Variable a
+      │        │  └─ Int 120
+      │        └─ Then
+      │           └─ ExprStmt
+      │              └─ Call h
+      └─ Return
+         └─ Int 0
+
+=== switch-07
+TranslationUnit
+└─ Function f params: [a, c]
+   └─ Compound
+      ├─ Unsupported statement Switch
+      └─ Return
+         └─ Int 0
+
+=== switch-08
+TranslationUnit
+└─ Function f params: [a]
+   └─ Compound
+      ├─ Unsupported statement Switch
+      └─ Return
+         └─ Int 0
+
 === basic.c
 TranslationUnit
 └─ Function sum params: [a, b]

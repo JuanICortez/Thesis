@@ -43,7 +43,8 @@ fn rewrite(switch: &N<'_>, text: &str) -> Option<PendingEdit> {
     }
     let default = groups.iter().find(|g| g.is_default);
     let cases: Vec<&Group> = groups.iter().filter(|g| !g.is_default).collect();
-    if groups.is_empty() {
+    // A lone `default` would become a bare block, which the lowering does not support.
+    if cases.is_empty() {
         return None;
     }
     let mut b = Builder { text, out: String::new(), copies: Vec::new() };
@@ -61,7 +62,7 @@ fn rewrite(switch: &N<'_>, text: &str) -> Option<PendingEdit> {
         b.block(&group.body);
     }
     if let Some(group) = default {
-        b.out.push_str(if cases.is_empty() { "" } else { " else " });
+        b.out.push_str(" else ");
         b.block(&group.body);
     }
     // Each later case sits in its own braced `else`, which is the form the brace phase would give it.
@@ -228,10 +229,10 @@ mod tests {
     }
 
     #[test]
-    fn a_lone_default_becomes_a_block() {
+    fn a_lone_default_is_left_alone() {
+        // A bare block would lower to `Unsupported Compound`, so nothing is gained.
         for cases in ["default: g(); break;", "default: g();"] {
-            let out = in_switch(cases);
-            assert!(out.contains("{ g(); }") && !out.contains("switch"), "{out}");
+            assert!(in_switch(cases).contains("switch (a)"));
         }
     }
 
