@@ -4,7 +4,7 @@ Status: **approved by Juan 2026-12-30, built.** Replaces the YAML-rules design o
 
 ## Intent
 
-A `switch` over an identifier whose cases each end in `break` becomes an `if`/`else if`/`else` chain, by a Rust pass in the source-rewrite stage. It runs on the C text, before TreeCParser parses it, and records every edit in the `SpanMap`. This is an **exception to ADR 0003** (syntactic normalization is rule-based); ADR 0005 records it.
+A `switch` over an identifier whose cases each end in `break` becomes an `if`/`else` chain (each later case in its own braced `else`), by a Rust pass in the source-rewrite stage. It runs on the C text, before TreeCParser parses it, and records every edit in the `SpanMap`. This is an **exception to ADR 0003** (syntactic normalization is rule-based); ADR 0005 records it.
 
 ## Why not YAML rules
 
@@ -23,7 +23,8 @@ A new module `source_rewrite/switch.rs`, run as its own step of `rewrite_source`
 5. A `default` is not stacked with `case` labels. It may sit anywhere.
 6. No group body holds a `break` that targets this switch: none that is not inside a nested loop or `switch`. (Otherwise `if (c) break;` would become a `break` of whatever encloses the chain.) A `continue` is fine.
 7. No preprocessor directive inside the body, and the switch does not touch a syntax error.
-8. The switch has at least one `case` group (a lone `default` would become a bare block, which lowers to `Unsupported Compound`, so it is left alone).
+8. No group but the last declares a variable at its top level (a declaration is in scope for later groups in C, not once each group is a block), and no `case`/`default` label sits deeper than the switch body (Duff's device).
+9. The switch has at least one `case` group (a lone `default` would become a bare block, which lowers to `Unsupported Compound`, so it is left alone).
 
 **Result.** Each group becomes a branch, in source order, with the `default` group moved last as the final `else`:
 

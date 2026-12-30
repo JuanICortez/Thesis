@@ -38,7 +38,7 @@ fn rewrite(switch: &N<'_>, text: &str) -> Option<PendingEdit> {
         return None;
     }
     let (groups, trailing_breaks) = groups_of(&switch.field("body")?)?;
-    if has_own_break(switch, &trailing_breaks) {
+    if has_own_break(switch, &trailing_breaks) || has_nested_label(switch) {
         return None;
     }
     let default = groups.iter().find(|g| g.is_default);
@@ -107,6 +107,16 @@ fn has_own_break(switch: &N<'_>, allowed: &[usize]) -> bool {
     })
 }
 
+/// True when a `case` or `default` label of `switch` sits deeper than the switch body.
+fn has_nested_label(switch: &N<'_>) -> bool {
+    let body_id = switch.field("body").map(|b| b.node_id());
+    switch.dfs().any(|n| {
+        n.kind() == "case_statement"
+            && n.parent().map(|p| p.node_id()) != body_id
+            && n.ancestors().find(|a| a.kind() == "switch_statement").is_some_and(|a| a.node_id() == switch.node_id())
+    })
+}
+
 /// Splits a switch body into groups, plus the ids of the trailing `break`s it dropped, or `None`
 /// when a group is not `break`-terminated or is not simple.
 fn groups_of(body: &N<'_>) -> Option<(Vec<Group>, Vec<usize>)> {
@@ -132,6 +142,10 @@ fn groups_of(body: &N<'_>) -> Option<(Vec<Group>, Vec<usize>)> {
         let is_last = i + 1 == cases.len();
         if stmts.is_empty() && !is_last {
             continue;
+        }
+        // A declaration is in scope for the later groups in C, but not once each group is a block.
+        if !is_last && stmts.iter().any(|s| s.kind() == "declaration") {
+            return None;
         }
         let ends_in_break = stmts.last().is_some_and(|s| s.kind() == "break_statement");
         if !ends_in_break && !is_last {
@@ -306,5 +320,28 @@ mod tests {
     fn a_negative_label_is_a_condition() {
         let out = in_switch("case -1: g(); break;");
         assert!(out.contains("if (a == -1) { g(); }") && !out.contains("switch"), "{out}");
+    }
+
+    #[test]
+    fn a_declaration_in_a_non_last_group_leaves_the_switch() {
+        // The declaration stays in scope for the later group in C, but not once each group is a block.
+        for src in [
+            "int f(int a) { int x = 5; switch (a) { case 1: g(); int x = 1; break; case 2: x = 2; h(x); break; } return x; }",
+            "int f(int a) { switch (a) { case 1: g(); int y; break; case 2: y = 2; break; } return 0; }",
+        ] {
+            assert!(squash(&rewritten(src)).contains("switch (a)"), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_declaration_in_the_last_group_is_fine() {
+        let out = in_switch("case 1: g(); break; case 2: int y = 1; h(y);");
+        assert!(!out.contains("switch"), "{out}");
+    }
+
+    #[test]
+    fn a_case_label_nested_in_a_body_leaves_the_switch() {
+        let out = in_switch("case 0: if (a) { case 1: g(); } break; case 2: h(); break;");
+        assert!(out.contains("switch (a)"), "{out}");
     }
 }

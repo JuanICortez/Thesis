@@ -23,7 +23,7 @@ written.
    `SpanMap`. `expand.rs` and the translator are unchanged.
 2. A switch is rewritten only when the whole of it is supported: the condition is an identifier; every label is a
    constant (number, character or enum identifier) or `default`; every group but the last ends in `break;`; no
-   `break` in a body targets the switch; no preprocessor directive in it. Stacked labels join with `||`, and `default`
+   `break` in a body targets the switch; no preprocessor directive in it; no top-level declaration in a group other than the last; no label nested inside a body. Stacked labels join with `||`, and `default`
    becomes the last `else`. Anything else is left as it is and stays `Unsupported Switch`.
 3. The chain is written `if (..) { B } else { if (..) { B } else { .. } }`, not `else if`. The brace phase runs first
    and rewrites an `else if` into this form on a second pass, so `else if` would make the step not idempotent.
@@ -58,4 +58,5 @@ rewrite. A later construct that needs the same escape hatch needs its own justif
   unsupported one is untouched.
 - Not handled: fallthrough, a group ending in `continue`, `return` or `goto` instead of `break` (not last), `default`
   stacked with cases, non-constant labels, a switch on a non-identifier, an empty switch, a lone `default`.
+- `E` is read once per label (`a == 1 || a == 2`), not once, so a `volatile` `E` would be read more often than in the original.
 - `else { if .. }` replaces `else if`. The lowering already treats both the same (`Else` over an `If`).
