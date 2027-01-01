@@ -303,3 +303,19 @@ int f(int i, int j) { j++; i = j + 1; return i; }
 int f(int i, int j) { for (int k = 0; k < 3; k++) { i = j++; } return i; }
 //// spans-spike-01
 int f(int a, int b) { a += b; return a; }
+//// switch-01
+int f(int a) { switch (a) { case 1: case 2: g(); break; default: h(); break; } return 0; }
+//// switch-02
+int f(int a) { switch (a) { case 1: g(); break; default: h(); break; case 2: k(); break; } return 0; }
+//// switch-03
+int f(int a) { switch (a) { case 1: g(); break; case 2: h(); } return 0; }
+//// switch-04
+int f(int a) { switch (a) { default: g(); break; } return 0; }
+//// switch-05
+int f(int n) { for (int i = 0; i < n; i++) { switch (i) { case 1: if (n) continue; g(i); break; case 2: h(i); break; } } return 0; }
+//// switch-06
+int f(int a, int b) { switch (a) { case 1: switch (b) { case 2: g(); break; } break; case 'x': h(); break; } return 0; }
+//// switch-07
+int f(int a, int c) { switch (a) { case 1: if (c) break; g(); break; case 2: h(); break; } return 0; }
+//// switch-08
+int f(int a) { switch (a) { case 1: g(); case 2: h(); break; } return 0; }
