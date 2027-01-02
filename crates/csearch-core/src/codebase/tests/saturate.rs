@@ -29,6 +29,31 @@ fn conditional(name: &str, lhs: &str, rhs: &str, condition: &str, arg: &str) -> 
     spec
 }
 
+#[test]
+fn successor_condition_gates_the_rule() {
+    let rule = || {
+        let mut spec = RuleSpec::new(
+            "merge",
+            "(or (eq ?x ?a) (eq ?x ?b))",
+            "(le ?x ?b)",
+        );
+        spec.when = Some(When {
+            condition: "successor".to_string(),
+            args: vec!["a".to_string(), "b".to_string()],
+        });
+        spec
+    };
+    let fires = |src: &str| {
+        let mut cb = with_rules(src, &[rule()]);
+        cb.saturate(&SaturationLimits::default()).unwrap();
+        count(&cb, "(le ?p ?q)")
+    };
+    assert_eq!(fires("int f(int x) { return x == 1 || x == 2; }"), 1);
+    assert_eq!(fires("int f(int x) { return x == 0 || x == 5; }"), 0);
+    assert_eq!(fires("int f(int x) { return x == 2 || x == 1; }"), 0);
+    assert_eq!(fires("int f(int x, int y) { return x == y || x == 2; }"), 0);
+}
+
 fn grow() -> RuleSpec {
     RuleSpec::new("grow", "(add ?a ?b)", "(add ?a (add ?b 0))")
 }
@@ -271,4 +296,61 @@ fn deref_of_an_address_saturates_to_the_variable() {
     assert_eq!(count(&cb, "(add (var $x) 1)"), 0);
     cb.saturate(&SaturationLimits::default()).unwrap();
     assert_eq!(count(&cb, "(add (var $x) 1)"), 1);
+}
+
+fn range(x: &str, a: &str, b: &str) -> String {
+    format!("(and (ge {x} {a}) (le {x} {b}))")
+}
+
+fn range_rules(with_descending: bool) -> Vec<RuleSpec> {
+    let union = |name: &str, rhs: &str, first: &str, second: &str| {
+        let mut spec = RuleSpec::new(
+            name,
+            &format!("(or {} {})", range("?x", "?a", "?b"), range("?x", "?c", "?d")),
+            rhs,
+        );
+        spec.when = Some(When {
+            condition: "successor".to_string(),
+            args: vec![first.to_string(), second.to_string()],
+        });
+        spec
+    };
+    let mut rules = vec![
+        RuleSpec::new("singleton", "(eq ?x ?a)", &range("?x", "?a", "?a")),
+        union("union-ascending", &range("?x", "?a", "?d"), "b", "c"),
+    ];
+    if with_descending {
+        rules.push(union("union-descending", &range("?x", "?c", "?b"), "d", "a"));
+    }
+    rules
+}
+
+fn merged(src: &str, with_descending: bool, lo: &str, hi: &str) -> usize {
+    let mut cb = with_rules(src, &range_rules(with_descending));
+    cb.saturate(&SaturationLimits::default()).unwrap();
+    count(&cb, &range("?p", lo, hi))
+}
+
+#[test]
+fn singleton_turns_an_equality_into_a_one_value_range() {
+    assert_eq!(merged("int f(int x) { return x == 3; }", false, "3", "3"), 1);
+}
+
+#[test]
+fn an_ascending_chain_merges_into_one_range() {
+    let src = "int f(int x) { return x == 0 || x == 1 || x == 2; }";
+    assert_eq!(merged(src, false, "0", "2"), 1);
+}
+
+#[test]
+fn a_gap_in_the_chain_does_not_merge() {
+    let src = "int f(int x) { return x == 0 || x == 2; }";
+    assert_eq!(merged(src, true, "0", "2"), 0);
+}
+
+#[test]
+fn a_descending_chain_merges_only_with_the_descending_rule() {
+    let src = "int f(int x) { return x == 2 || x == 1 || x == 0; }";
+    assert_eq!(merged(src, false, "0", "2"), 0);
+    assert_eq!(merged(src, true, "0", "2"), 1);
 }
