@@ -12,3 +12,19 @@ pattern:
         y = y - x;
     }
     ...
+rules:
+  - name: singleton
+    lhs: "?x == ?a"
+    rhs: "?x >= ?a && ?x <= ?a"
+  - name: union-ascending
+    lhs: "(?x >= ?a && ?x <= ?b) || (?x >= ?c && ?x <= ?d)"
+    rhs: "?x >= ?a && ?x <= ?d"
+    when: {condition: successor, args: [b, c]}
+  - name: union-descending
+    lhs: "(?x >= ?a && ?x <= ?b) || (?x >= ?c && ?x <= ?d)"
+    rhs: "?x >= ?c && ?x <= ?b"
+    when: {condition: successor, args: [d, a]}
+  # Domain rule: assumes x >= 0, so it is unsound for negative x.
+  - name: assume-nonneg-range
+    lhs: "if (?x >= 0 && ?x <= ?n) { ?t; } else { ?e; }"
+    rhs: "if (?x > ?n) { ?e; } else { ?t; }"
